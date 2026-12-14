@@ -227,7 +227,7 @@ ask_claude() {
         "Bash(git add *)" "Bash(git rm *)" "Bash(git mv *)" "Bash(git restore *)" \
         "Bash(git checkout --ours *)" "Bash(git checkout --theirs *)" "Bash(git commit *)" \
         "Bash(xcodegen generate)" "Bash(xcodegen generate *)" "Bash(xcodebuild *)" \
-        "Bash(./Scripts/run-tests.sh)" "Bash(./Scripts/run-tests.sh *)" "Bash(./Scripts/lint.sh)" \
+        "Bash(./Scripts/lint.sh)" \
         "Bash(./Scripts/format.sh)" "Bash(node Scripts/check-localizations.js)" \
         "Bash(node Scripts/check-settings-search.js)" \
         "Bash(ls *)" "Bash(grep *)" "Bash(head *)" "Bash(tail *)" "Bash(wc *)" \
@@ -286,8 +286,10 @@ commands you need are permitted; if one is refused, find another way with the on
 than stopping. Verify before committing:
 the Debug build (\`xcodebuild -project Tinycast.xcodeproj -scheme Tinycast -configuration Debug
 -derivedDataPath build/DebugDerivedData ARCHS=arm64 build\`) succeeds with no new warnings,
-\`./Scripts/lint.sh\` is clean, and \`./Scripts/run-tests.sh <harness>\` passes for every area you
-touched (icon-cache-test is known to be flaky under the full suite and passes alone).
+\`./Scripts/lint.sh\` is clean, and \`xcodebuild test -project Tinycast.xcodeproj -scheme Tinycast
+-destination \"platform=macOS,arch=arm64\" -derivedDataPath build/DerivedData -quiet
+-only-testing:TinycastTests/<Suite>\` passes for every suite you touched (IconCacheTests is known to
+be flaky under the full suite and passes alone).
 Leave the working tree clean. Never push, create or move branches, or change anything outside this
 directory. End your reply with exactly one line: \`RESULT: resolved\` once everything is committed and
 verified, or \`RESULT: failed: <reason>\`."

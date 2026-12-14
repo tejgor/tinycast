@@ -20,8 +20,8 @@ so the codebase never carries a history of its past formats.
 ## Adding one
 
 Write the type in `Migrations/` and call it from `AppCore.start()` before anything reads the state it
-repairs. Cover it with a harness of its own, so deleting it removes a whole file, one `run-tests.sh` entry and
-one row in [testing.md](testing.md). Then add its row here.
+repairs. Cover it with a suite of its own, so deleting it removes a whole file and one row in
+[testing.md](testing.md). Then add its row here.
 
 ## Deleting one
 
@@ -31,5 +31,5 @@ When the check fails, delete everything the row lists, then the row.
 
 | Migration                        | Repairs                                                                                                                                                                                  | Delete with it                                                                                                                                                                                             |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NotesMenuBarButtonMigration`    | The personal fork's `notes.showsMenuBarButton` left in `settings.json` and its `notesShowsMenuBarButton` default, carried over to `notesShowsInMenuBar`                                   | its call in `AppCore.start()`, `Tests/NotesMenuBarButtonMigrationTests.swift`, its `run-tests.sh` entry and its testing.md row                                                                              |
-| `FileSearchHiddenFilesMigration` | The personal fork's `fileSearch.includeHidden` left in `settings.json` and its `fileSearchIncludesHidden` default, carried over to `fileSearchIncludesHiddenFiles`                         | its call in `AppCore.start()`, `Tests/FileSearchHiddenFilesMigrationTests.swift`, its `run-tests.sh` entry and its testing.md row                                                                              |
+| `NotesMenuBarButtonMigration`    | The personal fork's `notes.showsMenuBarButton` left in `settings.json` and its `notesShowsMenuBarButton` default, carried over to `notesShowsInMenuBar`                                   | its call in `AppCore.start()`, `Tests/TinycastTests/Migrations/NotesMenuBarButtonMigrationTests.swift` and its testing.md row                                                                              |
+| `FileSearchHiddenFilesMigration` | The personal fork's `fileSearch.includeHidden` left in `settings.json` and its `fileSearchIncludesHidden` default, carried over to `fileSearchIncludesHiddenFiles`                         | its call in `AppCore.start()`, `Tests/TinycastTests/Migrations/FileSearchHiddenFilesMigrationTests.swift` and its testing.md row                                                                              |

@@ -106,7 +106,7 @@ locally on one Mac. Everything in `AGENTS.md` still applies; this file only adds
   - Device-local Notes state lives in `NotesLocalState` (one `AppCore` line), not in `AppSettings`.
 - Calculator date phrases Raycast answers (`CalcDatePhrases`, see `docs/features/calculator.md`):
   holidays, `time until`, workday counts, spans like `3 march to 30 may`, `what day is`, week numbers,
-  `days in`, `in 45 days`, `2h 30m`. Tested by `Tests/CalcPhrasesTests.swift`. Upstream's own date
+  `days in`, `in 45 days`, `2h 30m`. Tested by `CalcTests+DatePhrases.swift`. Upstream's own date
   grammar now overlaps it: `CalcDateFacts` answers first, `CalcHolidays` keeps the holidays it knows,
   and a span of up to 31 days reads in days as upstream's does.
 - Pinned Calculator History entries that are answered live (`CalculatorPinStore`, `CalculatorPinning`,
@@ -122,20 +122,20 @@ Upstream ships almost daily, so every edit to a shared file is a future merge co
 
 - Prefer new code in its own feature folder, and keep edits to shared files (`AppCore`, `AppIndex`,
   `CommandCatalog`, settings panes) to a few added lines.
-- `Scripts/run-tests.sh` lists harness sources file by file. A new file a harness needs means editing
-  that list, so prefer putting harness-compiled code in files already on it.
+- Fork tests go in files of their own beside upstream's suites (`Tests/TinycastTests/<Area>/`, as
+  `<Suite>+<Topic>.swift` extending one), so upstream's rewrites of its own test files rarely conflict.
 - Never commit a re-sort or reformat of an upstream file. `Scripts/sync-strings.sh` re-sorts all of
   `Localizable.xcstrings`; restore the file and insert only the new entries (translated into every
   language the catalog has) as text in the existing order.
 - A new setting can go in `SettingsBackupCoverage.deliberatelyExcluded` instead of `SettingsBackup`
   when it is fork-only, which keeps it out of upstream's backup code.
-- Docs and tests follow `AGENTS.md`: update the feature doc, run `./Scripts/run-tests.sh`,
-  `./Scripts/lint.sh`, and build Debug with no new warnings before committing.
+- Docs and tests follow `AGENTS.md`: update the feature doc, run the suites
+  (`xcodebuild test`, see `docs/testing.md`), `./Scripts/lint.sh`, and build Debug with no new
+  warnings before committing.
 
 ## Known quirks
 
-- `icon-cache-test` can fail under the full parallel suite and passes alone; it is not a regression.
+- `IconCacheTests` can fail under the full parallel suite and passes alone; it is not a regression.
 - The machine has Xcode 27 while upstream documents Xcode 26; builds are fine.
-- To check drawing changes without the app, compile a small program against the same sources as
-  `notes-editor-test` (the list in `Scripts/run-tests.sh`) and save the view with `cacheDisplay` to
-  a PNG.
+- To check drawing changes without the app, have a throwaway test in `NotesEditorTests` build an
+  `EditorFixture` and save its view with `cacheDisplay` to a PNG under `temporaryDirectory`.
