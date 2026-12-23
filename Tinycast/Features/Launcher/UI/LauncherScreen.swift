@@ -73,6 +73,7 @@ struct LauncherScreen: PaletteScreen {
             if id.hasPrefix(ExtensionCommandID.entryIDPrefix) {
                 return core.extensionCoordinator.entries.first { $0.id == id }
             }
+            if id == CommandID.caffeinateFor.rawValue { return CommandCatalog.entry(for: .caffeinateFor) }
             return core.customCommands.command(entryID: id).map(AppEntry.init)
         }.flatMap { $0.name == vm.query ? $0 : nil }
         let ordered =
@@ -226,6 +227,11 @@ struct LauncherScreen: PaletteScreen {
                 command: command, entryID: entry.id, vm: vm,
                 metrics: core.settings.interfaceSize.metrics, focus: focus,
                 onOpenOptions: openArgumentOptions,
+                onSubmit: { activate(at: selection) })
+        }
+        if entry.id == CommandID.caffeinateFor.rawValue {
+            return KeepAwakeArgumentsAccessory.make(
+                vm: vm, metrics: core.settings.interfaceSize.metrics, focus: focus,
                 onSubmit: { activate(at: selection) })
         }
         guard entry.kind == .customCommand else { return nil }

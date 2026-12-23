@@ -117,6 +117,8 @@ locally on one Mac. Everything in `AGENTS.md` still applies; this file only adds
   (compact bar included) and the note window's glass: 0% (default) is upstream's full tint, 100% bare
   glass (`AppSettings.paletteTransparency`, `appearance.transparency` in `settings.json`; not in
   backups).
+- Caffeinate, Caffeinate For and Decaffeinate (`Features/KeepAwake/`, `docs/features/keep-awake.md`)
+  replace the Raycast Coffee extension, which upstream's removal of Raycast extensions ended.
 
 ## Adding a feature without making merges painful
 

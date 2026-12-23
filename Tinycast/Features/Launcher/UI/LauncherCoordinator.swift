@@ -88,6 +88,10 @@ final class LauncherCoordinator {
                 AppLauncher.open(app.url)
                 return
             }
+            if id == .caffeinateFor {
+                core.keepAwakeCoordinator.caffeinate(for: arguments)
+                return
+            }
             runCommand(id)
             return
         }
@@ -207,6 +211,12 @@ final class LauncherCoordinator {
         case .openCamera:
             dismissPalette()
             Task { await core.cameraCoordinator.show() }
+        case .caffeinate:
+            core.keepAwakeCoordinator.caffeinate()
+        case .decaffeinate:
+            core.keepAwakeCoordinator.decaffeinate()
+        case .caffeinateFor:
+            core.keepAwakeCoordinator.caffeinate(for: [:])
         case .define:
             core.dictionaryCoordinator.show()
         case .openInBrowser, .runShellCommand:
@@ -318,6 +328,8 @@ final class LauncherCoordinator {
         case .customCommand:
             guard let command = core.customCommands.command(entryID: entry.id) else { return [:] }
             return CustomCommandArgumentsAccessory.values(for: command, vm: palette)
+        case .command where entry.id == CommandID.caffeinateFor.rawValue:
+            return KeepAwakeArgumentsAccessory.values(vm: palette)
         default:
             return [:]
         }

@@ -399,6 +399,7 @@ final class AppIndex {
     private(set) var hiddenCommands: Set<CommandID> = []
     /// Kept out of launcher search by a "Show in launcher" switch, yet still runnable by shortcut.
     private(set) var unlistedCommands: Set<CommandID> = []
+    private var commandSubtitles: [CommandID: String] = [:]
     private var nameCache = BundleNameCache()
     private var paneCache: SettingsPaneScanner.Cache?
     private var isRefreshing = false
@@ -432,7 +433,20 @@ final class AppIndex {
         CommandCatalog.all.filter {
             guard let command = CommandCatalog.command(for: $0) else { return true }
             return !hiddenCommands.contains(command) && !unlistedCommands.contains(command)
+        }.map { entry in
+            guard let subtitle = CommandCatalog.command(for: entry).flatMap({ commandSubtitles[$0] })
+            else { return entry }
+            var entry = entry
+            entry.subtitle = subtitle
+            return entry
         }
+    }
+
+    /// Live state beside a built-in command's name; nil takes it away.
+    func setSubtitle(_ subtitle: String?, for command: CommandID) {
+        guard commandSubtitles[command] != subtitle else { return }
+        commandSubtitles[command] = subtitle
+        publishEntries()
     }
 
     func isCommandEnabled(_ command: CommandID) -> Bool {

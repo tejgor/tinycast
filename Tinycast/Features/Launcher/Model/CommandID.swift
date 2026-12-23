@@ -17,6 +17,9 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
     case switchWindows = "command:switch-windows"
     case switchWindowsBackwards = "command:switch-windows-backwards"
     case openCamera = "command:open-camera"
+    case caffeinate = "command:caffeinate"
+    case decaffeinate = "command:decaffeinate"
+    case caffeinateFor = "command:caffeinate-for"
     case openInBrowser = "command:open-in-browser"
     case runShellCommand = "command:run-shell-command"
     case createCustomCommand = "command:create-custom-command"
@@ -95,6 +98,9 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
         case .switchWindows: return "Switch Windows"
         case .switchWindowsBackwards: return "Switch Windows Backwards"
         case .openCamera: return "Open Camera"
+        case .caffeinate: return "Caffeinate"
+        case .decaffeinate: return "Decaffeinate"
+        case .caffeinateFor: return "Caffeinate For"
         case .openInBrowser: return "Open in Browser"
         case .runShellCommand: return "Run Shell Command"
         case .createCustomCommand: return "Create Custom Command"
@@ -148,6 +154,9 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
         case .searchMenuItems: return "menubar.rectangle"
         case .switchWindows, .switchWindowsBackwards: return "macwindow.on.rectangle"
         case .openCamera: return "camera.fill"
+        case .caffeinate: return "cup.and.saucer.fill"
+        case .decaffeinate: return "powersleep"
+        case .caffeinateFor: return "cup.and.heat.waves.fill"
         case .openInBrowser: return "globe"
         case .runShellCommand, .createCustomCommand, .searchCustomCommands: return "terminal.fill"
         case .define: return "book.closed.fill"
@@ -198,6 +207,7 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
             .createCustomCommand, .searchCustomCommands:
             return .graphite
         case .openCamera, .settings, .about: return .gray
+        case .caffeinate, .decaffeinate, .caffeinateFor: return .brown
         case .define, .searchSnippets, .createSnippet: return .brown
         case .joinNextMeeting, .mySchedule, .createEvent, .copyMeetingLink, .openInCalendar, .quit:
             return .red

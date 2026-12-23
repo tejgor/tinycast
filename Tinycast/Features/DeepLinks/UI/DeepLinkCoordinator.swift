@@ -323,6 +323,11 @@ final class DeepLinkCoordinator {
             hidePalette()
             core.aiChatCoordinator.showWindow(appendingDraft: text)
             return true
+        case .caffeinateFor:
+            let fields = [KeepAwakeDuration.hoursField, KeepAwakeDuration.minutesField]
+            core.keepAwakeCoordinator.caffeinate(
+                for: input.fieldValues(names: fields) { fields[$0] })
+            return true
         default:
             guard let text = input.fallbackText else { return false }
             return open(id, with: text)
