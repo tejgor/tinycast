@@ -52,6 +52,8 @@ locally on one Mac. Everything in `AGENTS.md` still applies; this file only adds
 - If you are that session: you are resolving an upstream merge, so the instructions in your prompt
   and the rules in this file and `AGENTS.md` are the whole job. Keep upstream's change and re-apply
   the fork's intent on top of it.
+- `lint.sh` needs Node. The script adds the newest nvm version to its own `PATH`, because nvm only loads in
+  interactive shells.
 - Each successful run pushes `personal` to `origin`.
 
 ## Identity

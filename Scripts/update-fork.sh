@@ -22,6 +22,11 @@ BUILD_LOG="$REPO/build/update-build.log"
 USE_CLAUDE="${TINYCAST_UPDATE_CLAUDE:-1}"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+# lint.sh needs Node, and nvm only puts it on an interactive shell's PATH.
+if ! command -v node >/dev/null; then
+    NVM_NODE="$(ls -d "${NVM_DIR:-$HOME/.nvm}"/versions/node/v*/bin 2>/dev/null | sort -V | tail -1)"
+    [ -n "$NVM_NODE" ] && export PATH="$PATH:$NVM_NODE"
+fi
 
 mkdir -p build
 # Launched from Tinycast, stderr is a pipe into the app we are about to quit.
