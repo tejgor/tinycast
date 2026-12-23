@@ -35,8 +35,8 @@ enum DeepLinkConsentPolicy {
         case .togglePalette, .settingsPane:
             false
         case .dictation, .app, .customCommand, .systemAction, .windowCommand, .windowLayout,
-            .windowRoom, .customWindowSize, .quicklink, .quickAction, .appleShortcut, .snippet,
-            .extensionCommand:
+            .windowRoom, .customWindowSize, .quicklink, .quickAction, .appleShortcut,
+            .extensionCommand, .snippet:
             true
         }
     }
@@ -54,7 +54,7 @@ enum DeepLinkConsentPolicy {
             .searchNotes, .createWindowLayout, .switchRoom, .createRoom, .createQuicklink,
             .searchQuicklinks, .importQuicklinks, .exportQuicklinks, .searchSnippets, .createSnippet,
             .exportSettings, .importSettings, .importFromRaycast, .checkForUpdates, .settings, .about,
-            .support:
+            .manageWidgets, .support:
             false
         }
     }

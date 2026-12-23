@@ -25,7 +25,8 @@ Read the [Code of Conduct](CODE_OF_CONDUCT.md) too. It covers notifications, spa
 - An Apple silicon Mac with macOS 26 or later and Xcode 27. Do the one-time signing setup
   ([`docs/signing.md`](docs/signing.md) §1).
 - `open Tinycast.xcodeproj` → ⌘R. Debug builds are their own channel (`Tinycast Dev.app`).
-- After editing `project.yml`: `xcodegen generate`, commit the result. No SwiftPM.
+- Open the repository root in VS Code with the Swift extension for automatic indexing and the
+  Testing view. Xcode and SwiftPM include files added to the target's folder automatically.
 - Details: [`docs/development.md`](docs/development.md). Architecture:
   [`docs/architecture.md`](docs/architecture.md). Start at [`docs/`](docs/README.md).
 
@@ -37,9 +38,8 @@ Read the [Code of Conduct](CODE_OF_CONDUCT.md) too. It covers notifications, spa
 - **A linked issue marked `approved`.** Put `Closes #<number>` in the PR description. Anyone may
   open the PR, not only the issue's author. Docs-only changes (`*.md`, `docs/`, `website/`) need no
   approved issue.
-- The whole bar in [`docs/testing.md`](docs/testing.md#definition-of-done) passes: tests, lint,
-  purity, a clean build. Engine changes come with new cases. There is no CI, so **run
-  the tests (`xcodebuild test`), `./Scripts/lint.sh` and a build locally**.
+- Complete the [local checks](docs/testing.md#definition-of-done) for your change. The test action
+  builds the Debug app. Engine changes come with new cases.
 - Leak-tested and memory-measured when the change can hold memory. Numbers in the PR.
 - You actually used the app, on your path and the ones next to it.
 - Rebased on `main`, squashed into logical commits.
@@ -54,6 +54,8 @@ Read the [Code of Conduct](CODE_OF_CONDUCT.md) too. It covers notifications, spa
 
 ## Pull requests
 
+- Run `git diff --check` against the PR base. Reuse passing checks whose inputs still match.
+  Rerun the checks affected by any edits or rebase.
 - Fill in the [PR template](.github/PULL_REQUEST_TEMPLATE.md): every section, or say why it doesn't
   apply.
 - **Visual change → side-by-side before/after video. Mandatory.** Same window size, same actions.
@@ -67,11 +69,10 @@ Read the [Code of Conduct](CODE_OF_CONDUCT.md) too. It covers notifications, spa
 
 ## Code style
 
-Read [`AGENTS.md`](AGENTS.md) first: the posture, the Non-negotiables and the naming and comment rules
-are all there, and they apply to a human contributor exactly as they do to an agent.
-[`docs/standards.md`](docs/standards.md) is the full version: architecture, naming, Swift style,
-concurrency and the performance budgets. [`docs/ui.md`](docs/ui.md) before any new view or restyle. Look before "fixing" something that looks
-wrong; it may be deliberate.
+Start with the [project rules](AGENTS.md#non-negotiables). They apply equally to contributors
+and agents. The [engineering standards](docs/standards.md) cover API choices, naming, comments,
+Swift style, concurrency and performance budgets. Read the [UI guide](docs/ui.md) before adding
+or restyling a view. Check why existing code behaves as it does before changing it.
 
 Two things that are only about contributing, and so are not in those docs:
 

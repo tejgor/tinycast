@@ -11,6 +11,10 @@ asks what you typed, and the answer appears in place. **AI Chat** is a window: s
 in a sidebar on the left, the open one on the right, and a composer at the bottom with the model
 picker. ⌘J hands a Quick AI conversation to the window.
 
+Under `Tinycast/Features/AI/`, `Chat/` owns both surfaces and history. `Providers/` owns routing
+and streaming, with installed command integrations in `Providers/Installed/`. `Markdown/`, `Tools/`,
+`PlanUsage/` and `Settings/` hold the renderer, tool calls, usage monitoring and preferences.
+
 ## Invariants
 
 - **AI is off out of the box, and off means fully off.** `AppSettings.aiEnabled` is the flag:
@@ -218,9 +222,8 @@ picker. ⌘J hands a Quick AI conversation to the window.
   stopped the response when there is no sentence to show.
 - **`Model/` stays Foundation-only.** `AIProviderTests` pins the shipped provider models'
   endpoints, request bodies, stream parsing, persistence repair, Codex protocol framing and both
-  CLI routes' MCP launch encodings. Request
-  bodies are `AIRequestBody`'s, in `Model/`, precisely so a wrong shape fails a test rather than a
-  conversation.
+  CLI routes' MCP launch encodings. `Providers/Model/AIRequestBody.swift` builds the request
+  bodies so tests can verify them before a conversation starts.
 - **Grok and Cursor are text transports, not agents, and so is Claude with no server to
   run.** Claude runs one turn with no tools, browser integration, slash commands or persisted
   session, but never `--bare`, which reads neither
@@ -399,10 +402,19 @@ the HTTP token set, a name repeated in any case, and a value with a line break o
 
 Each connection has an ordered, deduplicated list of exact model identifiers. While its editor is open,
 Tinycast asks the configured provider for the models available to the entered key and uses the result
-for search-as-you-type completion and validation. It never renders the whole provider catalog at once;
-selected models stay visible and search shows at most twelve additions. Discovery is debounced,
-cacheless and never persists the typed key. A
-custom gateway may not implement a model-list endpoint, so exact identifiers can always be entered
+for browsing, search-as-you-type completion and validation. An empty search lists unselected models
+in provider order. The results scroll independently below the search field and show at most five
+rows at a time. Changing the query returns to the first match. Selected models stay above the
+search field. The footer counts unselected models, shows how many match during search and says
+when all models have been added. If the provider returns no usable list and allows manual entry,
+the footer explains how to add a model by ID.
+
+Discovery is debounced, cacheless and never persists the typed key. On Google's own
+endpoint, discovery uses Gemini's native
+model list and keeps entries that advertise `generateContent`. If a model omits
+`supportedGenerationMethods`, discovery skips just that entry.
+
+A custom gateway may not implement a model-list endpoint, so exact identifiers can always be entered
 manually. A gateway can also list an incomplete catalog under any preset, so search offers the typed
 identifier whenever no loaded model is named by it exactly, even beside partial matches; Return still
 adds only an exact catalog match, so a typed prefix never becomes a stored identifier. Tinycast does
@@ -454,6 +466,11 @@ into answer text. `AIThinkTagDecoder` holds back a tag split across deltas, drop
 between the closing tag and the answer, and flushes an unclosed block as reasoning. Anthropic
 system messages are lifted into its top-level `system` field; the other HTTP routes keep system
 messages in the OpenAI message array.
+
+`AIStreamDecoder` assembles Chat Completions tool calls by index. When a provider such as Gemini
+omits indices, it groups fragments by call ID in first-seen order. A continuation without either
+identifier can only extend a single pending call. Ambiguous fragments end the stream before any
+tool in the batch runs.
 
 `AIResponsesDecoder` handles Responses text and refusal deltas, thinking activity, usage and
 terminal failures behind the same SSE parser. It releases function calls only after
@@ -567,9 +584,10 @@ and the Actions menu's own chords, and dies with the window.
   flashes as source nor jumps from the left to the centre. Only the last segment of a streaming reply
   is mid-stream, an opener the stream has passed stays visible, and a lone `$` is never held back,
   since it may be a price.
-- **Code is coloured by a small lexer, not a dependency.** `SyntaxHighlighter.tokens(in:language:)`
-  (`Features/AI/Model/Syntax*.swift`, Foundation-only) walks a fenced block's UTF-16 once and returns
-  non-overlapping `SyntaxToken`s, which `ChatMarkdownRenderer` paints from `Theme.Colors.Syntax`.
+- **The local `SyntaxHighlighting` package tokenizes code.** Its Foundation-only
+  `SyntaxHighlighter.tokens(in:language:)` walks a fenced block's UTF-16 once and returns
+  non-overlapping `SyntaxToken`s. Chat and extension documents use `MarkdownSyntax` to apply
+  `Theme.Colors.Syntax` to the corresponding ranges.
   `SyntaxLanguage(named:)` maps the fence's name and its usual aliases: Swift, JavaScript,
   TypeScript, Python, Java, Kotlin, C, C++, Objective-C, C#, Go, Rust, Ruby, PHP, Lua, SQL, shell,
   Dockerfile, JSON, YAML, TOML and INI through one table-driven `SyntaxGrammar`, and markup,
@@ -717,7 +735,8 @@ window, and every chat action either surface sends) is the nineteenth feature co
   the following message.
 - With no available model, the menu offers Configure AI and opens the AI Settings pane.
 - With Apple Intelligence available and nothing else configured, opening chat or the AI pane leaves
-  the selection reading **Apple Intelligence** without asking for anything.
+  the selection reading **Apple Intelligence** without asking for anything. Ask it to name one
+  color and check that a reply appears and generation finishes.
 - With it switched off in System Settings, the pane says so and chat says so; neither moves the
   reader onto a configured API connection. Both the AI pane and the providers panel offer Open System
   Settings…, which lands on the Apple Intelligence & Siri pane.
@@ -802,17 +821,15 @@ window, and every chat action either surface sends) is the nineteenth feature co
   an installed turn against the `opencode-stub.js` peer),
   `OpenCodeCatalogTests` (the wait for plugins, sign-in and failure, and that the server always stops),
   `ChatMarkdownTests` (selectable replies, find highlights, safe links and native equation layout),
-  `SyntaxHighlightTests` (every grammar's tokens, language aliases, the size limit, and that every
-  prefix of a streaming block scans in order and inside its own bounds),
+  the `SyntaxHighlightingTests` target (grammar tokens, language aliases, size limits and
+  valid token ranges for every prefix of a streaming block),
   `AIChatTests` (`ChatSession`, `MarkdownBlock` with its math delimiters, LaTeX subset and
   mid-stream hold-back, `ChatHistoryStore` with renames, pins and preset stamps, an empty chat
   following its preset,
   `AIToolLoopProvider`, regenerate, `ChatReasoning`'s display text, the window's open policy and
   `AIChatSurfacesState`'s one-live-place rule),
-  and `AppleIntelligenceTests` (status copy, snapshot deltas,
-  transcript assembly and error mapping, plus an optional real generation enabled with
-  `TINYCAST_TEST_APPLE_INTELLIGENCE=1` when this Mac can run one), all in the `TinycastTests`
-  target.
+  and `AppleIntelligenceTests` (status messages, snapshot deltas, transcript assembly and error
+  mapping). All suites except the highlighter run in `TinycastTests`.
 
 ## Installed commands
 
@@ -949,6 +966,11 @@ on wake; it stops polling while the Mac sleeps. A failed read keeps the last num
 chat reply on Claude lands, and Codex hands over what each turn read. Older reads cannot replace
 newer results, and a forced refresh requested during a read runs as soon as it completes. Nothing
 is cached on disk. The first read takes about a second.
+
+The [AI Usage widget](widgets.md) shares this monitor. With the menu-bar switch off, a visible
+widget starts polling and hiding it pauses polling while retaining successful readings in memory.
+Removing the last source of demand clears the readings. Switching accounts discards the previous
+account’s data. The menu-bar switch controls the status item and alerts independently of the widget.
 
 **Usage alerts** (`aiUsageAlerts`, on by default) shows a HUD when a window crosses 80% or 95%,
 and when one that was at least 80% falls below half of where it was, which only a reset does.

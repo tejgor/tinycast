@@ -226,7 +226,7 @@ ask_claude() {
         "Bash(git ls-files *)" "Bash(git merge-base *)" "Bash(git rev-parse *)" "Bash(git cat-file *)" \
         "Bash(git add *)" "Bash(git rm *)" "Bash(git mv *)" "Bash(git restore *)" \
         "Bash(git checkout --ours *)" "Bash(git checkout --theirs *)" "Bash(git commit *)" \
-        "Bash(xcodegen generate)" "Bash(xcodegen generate *)" "Bash(xcodebuild *)" \
+        "Bash(xcodebuild *)" \
         "Bash(./Scripts/lint.sh)" \
         "Bash(./Scripts/format.sh)" "Bash(node Scripts/check-localizations.js)" \
         "Bash(node Scripts/check-settings-search.js)" \
@@ -305,8 +305,9 @@ $1
 \`git log --oneline MERGE_HEAD..HEAD\` lists the fork's own commits and FORK.md says what each one is
 for; \`git log --oneline HEAD..MERGE_HEAD\` lists upstream's new ones. For every conflicted file, read
 both sides and the commits behind them, keep upstream's change, and re-apply the fork's intent on
-top of it so neither side's behaviour is lost. Tinycast.xcodeproj/project.pbxproj is generated: take
-upstream's (\`git checkout --theirs\`) and run \`xcodegen generate\`. Localizable.xcstrings keeps
+top of it so neither side's behaviour is lost. For Tinycast.xcodeproj/project.pbxproj take
+upstream's (\`git checkout --theirs\`), then set TINYCAST_BUNDLE_IDENTIFIER in the project-level
+Release configuration back to $BUNDLE_ID. Localizable.xcstrings keeps
 upstream's order; re-insert only the fork's entries, never re-sort it. Then \`git add\` the resolved
 files and \`git commit --no-edit\` to conclude the merge.
 $AFTERWORD
@@ -352,12 +353,7 @@ cd "$WORKTREE" || exit 1
 if ! $REBUILD && ! git merge -q --no-edit -m "Merge upstream v$VERSION" "$UPSTREAM"; then
     CONFLICTS="$(git diff --name-only --diff-filter=U)"
     FILES="$(echo "$CONFLICTS" | tr '\n' ' ')"
-    # The project file is generated from project.yml, so regenerating it is the resolution.
-    if [ "$CONFLICTS" = "Tinycast.xcodeproj/project.pbxproj" ]; then
-        git checkout -q --theirs -- "$CONFLICTS" && xcodegen generate --quiet \
-            && git add "$CONFLICTS" && git commit -q --no-edit \
-            || fail "Couldn't regenerate the conflicting project file."
-    elif [ "$USE_CLAUDE" = 1 ]; then
+    if [ "$USE_CLAUDE" = 1 ]; then
         ask_claude "merge conflict" "$(conflict_task "$CONFLICTS")" && merge_is_complete \
             || claude_stopped "resolve the conflict in ${FILES% }"
         FIXED_BY_CLAUDE="resolved the conflict in ${FILES}"
@@ -365,10 +361,6 @@ if ! $REBUILD && ! git merge -q --no-edit -m "Merge upstream v$VERSION" "$UPSTRE
         git merge --abort
         fail "Merge conflict in: ${FILES}— nothing was changed."
     fi
-fi
-xcodegen generate --quiet || fail "xcodegen failed."
-if ! git diff --quiet; then
-    git commit -q -am "Regenerate Tinycast.xcodeproj" || fail "Couldn't commit the regenerated project."
 fi
 
 echo "▸ Building v$VERSION (Release)…"

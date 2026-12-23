@@ -24,6 +24,8 @@ extension SettingsAnchor {
     static let generalGeneral = Self(tab: .general, title: "General")
     static let generalDeepLinks = Self(tab: .general, title: "Deeplinks")
 
+    static let widgetsFlightTracker = Self(tab: .widgets, title: "Flight Tracker")
+
     static let applicationsSearchScopes = Self(tab: .applications, title: "Search Scopes")
     static let applicationsApplications = Self(tab: .applications, title: "Applications")
 
@@ -61,6 +63,10 @@ extension SettingsAnchor {
     static let quickActionsActions = Self(tab: .quickActions, title: "Actions")
     static let quickActionsModel = Self(tab: .quickActions, title: "Model")
     static let quickActionsTranslate = Self(tab: .quickActions, title: "Translate")
+
+    static let extensionsExtensions = Self(tab: .extensions, title: "Extensions")
+    static let extensionsInstalled = Self(tab: .extensions, title: "Installed")
+    static let extensionsCommands = Self(tab: .extensions, title: "Commands")
 
     static let dictationDictation = Self(tab: .dictation, title: "Dictation")
     static let dictationCommands = Self(tab: .dictation, title: "Commands")
@@ -102,6 +108,7 @@ extension SettingsAnchor {
     static let clipboardDisabledApplications = Self(
         tab: .clipboard, title: "Excluded Applications")
 
+    static let emojiSearch = Self(tab: .emoji, title: "Emoji & Symbols")
     static let emojiCommands = Self(tab: .emoji, title: "Commands")
     static let emojiAppearance = Self(tab: .emoji, title: "Appearance")
 
@@ -111,17 +118,7 @@ extension SettingsAnchor {
     static let calendarMenuBar = Self(tab: .calendar, title: "Menu Bar")
     static let calendarCalendars = Self(tab: .calendar, title: "Calendars")
 
-    static let extensionsExtensions = Self(tab: .extensions, title: "Extensions")
-    static let extensionsCompatibility = Self(tab: .extensions, title: "Compatibility")
-    static let extensionsInstalled = Self(
-        tab: .extensions,
-        title: LocalizedStringResource("extensions-installed-section", defaultValue: "Installed"))
-    static let extensionsInstall = Self(
-        tab: .extensions,
-        title: LocalizedStringResource("extensions-install-section", defaultValue: "Install"))
-    static let extensionsStorage = Self(tab: .extensions, title: "Storage")
-
-    static let permissionsAccessibility = Self(tab: .permissions, title: "Accessibility")
+    static let permissionsAccessibility = Self(tab: .permissions, title: PrivacySettings.current.appControl)
     static let permissionsFullDiskAccess = Self(tab: .permissions, title: "Full Disk Access")
     static let permissionsCalendars = Self(tab: .permissions, title: "Calendars")
     static let permissionsMicrophone = Self(tab: .permissions, title: "Microphone")
@@ -133,6 +130,7 @@ extension SettingsAnchor {
     static let iCloudSyncNotSynced = Self(tab: .iCloudSync, title: "Not Synced")
     static let iCloudSyncMacs = Self(tab: .iCloudSync, title: "Macs")
     static let iCloudSyncData = Self(tab: .iCloudSync, title: "iCloud Data")
+    static let backupReport = Self(tab: .backup, title: "Import Summary")
     static let backupExport = Self(tab: .backup, title: "Export")
     static let backupNotIncluded = Self(tab: .backup, title: "Not Included")
     static let backupImport = Self(tab: .backup, title: "Import")

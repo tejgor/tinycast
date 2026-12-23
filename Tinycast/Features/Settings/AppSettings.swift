@@ -1,3 +1,5 @@
+import DictationCore
+import FileIndexing
 import SwiftUI
 
 /// Delay before a closed palette pops to root; an unset key reads as `.immediately`.
@@ -129,7 +131,6 @@ final class AppSettings {
         }
     }
 
-    /// Ships on, unlike every other feature switch: a launcher is expected to keep history.
     var clipboardEnabled: Bool {
         didSet { defaults.set(clipboardEnabled, forKey: Key.clipboardEnabled.rawValue) }
     }
@@ -196,6 +197,10 @@ final class AppSettings {
         }
     }
 
+    var emojiEnabled: Bool {
+        didSet { defaults.set(emojiEnabled, forKey: Key.emojiEnabled.rawValue) }
+    }
+
     /// Preferred skin tone applied to modifier-capable emoji at render and copy time.
     var emojiSkinTone: EmojiSkinTone {
         didSet { defaults.set(emojiSkinTone.rawValue, forKey: Key.emojiSkinTone.rawValue) }
@@ -252,6 +257,25 @@ final class AppSettings {
     /// Percent of the scrim taken off the launcher's glass: 0 (default) is the full tint, 100 bare glass.
     var paletteTransparency: Int {
         didSet { defaults.set(paletteTransparency, forKey: Key.paletteTransparency.rawValue) }
+    }
+
+    var showWidgetsInCompactMode: Bool {
+        didSet { defaults.set(showWidgetsInCompactMode, forKey: Key.showWidgetsInCompactMode.rawValue) }
+    }
+
+    var widgetLayout: WidgetLayout {
+        didSet { defaults.set(try? JSONEncoder().encode(widgetLayout), forKey: Key.widgetLayout.rawValue) }
+    }
+
+    var weatherPlace: WeatherPlace? {
+        didSet {
+            defaults.set(
+                weatherPlace.flatMap { try? JSONEncoder().encode($0) }, forKey: Key.weatherPlace.rawValue)
+        }
+    }
+
+    var widgetFlight: FlightNumber? {
+        didSet { defaults.set(widgetFlight?.rawValue, forKey: Key.widgetFlight.rawValue) }
     }
 
     var compactBarCommands: [CommandID] {
@@ -492,33 +516,6 @@ final class AppSettings {
         }
     }
 
-    /// Consent to run third-party JavaScript: it confirms, defaults off, rides no backup.
-    var extensionsEnabled: Bool {
-        didSet { defaults.set(extensionsEnabled, forKey: Key.extensionsEnabled.rawValue) }
-    }
-
-    var extensionsShowInLauncher: Bool {
-        didSet {
-            defaults.set(extensionsShowInLauncher, forKey: Key.extensionsShowInLauncher.rawValue)
-        }
-    }
-
-    /// Only an install from GitHub needs one — the store serves extensions already built.
-    var extensionPackageManager: ExtensionPackageManager {
-        didSet {
-            defaults.set(
-                extensionPackageManager.rawValue, forKey: Key.extensionPackageManager.rawValue)
-        }
-    }
-
-    /// For a toolchain Tinycast doesn't know — mise or Nix shims are the common case.
-    var extensionCustomSearchPaths: [String] {
-        didSet {
-            defaults.set(
-                extensionCustomSearchPaths, forKey: Key.extensionCustomSearchPaths.rawValue)
-        }
-    }
-
     /// Doubles as calendar-access consent, so only `CalendarCoordinator` may write it.
     var calendarEnabled: Bool {
         didSet { defaults.set(calendarEnabled, forKey: Key.calendarEnabled.rawValue) }
@@ -671,6 +668,18 @@ final class AppSettings {
         didSet { defaults.set(appleShortcutsEnabled, forKey: Key.appleShortcutsEnabled.rawValue) }
     }
 
+    #if DEBUG
+        /// Runs the bundles in `ExtensionBundle.developerFolder` without the Store or a signature check.
+        var extensionDeveloperMode: Bool {
+            didSet { defaults.set(extensionDeveloperMode, forKey: Key.extensionDeveloperMode.rawValue) }
+        }
+    #endif
+
+    /// Off means no extension process, schedule or index fetch.
+    var extensionsEnabled: Bool {
+        didSet { defaults.set(extensionsEnabled, forKey: Key.extensionsEnabled.rawValue) }
+    }
+
     /// Ask for a new window rather than a tab; off is the macOS default.
     var quicklinkOpensNewWindow: Bool {
         didSet {
@@ -753,6 +762,7 @@ final class AppSettings {
         case .hyperKeyIncludesShift: adopt(\.hyperKeyIncludesShift, from: stored)
         case .hyperKeyQuickPress: adopt(\.hyperKeyQuickPress, from: stored)
         case .hyperKeySecureInputCompatibility: adopt(\.hyperKeySecureInputCompatibility, from: stored)
+        case .emojiEnabled: adopt(\.emojiEnabled, from: stored)
         case .emojiSkinTone: adopt(\.emojiSkinTone, from: stored)
         case .emojiGridColumns: adopt(\.emojiGridColumns, from: stored)
         case .showInMenuBar: adopt(\.showInMenuBar, from: stored)
@@ -764,6 +774,10 @@ final class AppSettings {
         case .calcNumberStyle: adopt(\.calcNumberStyle, from: stored)
         case .interfaceSize: adopt(\.interfaceSize, from: stored)
         case .compactMode: adopt(\.compactMode, from: stored)
+        case .showWidgetsInCompactMode: adopt(\.showWidgetsInCompactMode, from: stored)
+        case .widgetLayout: adopt(\.widgetLayout, from: stored)
+        case .weatherPlace: adopt(\.weatherPlace, from: stored)
+        case .widgetFlight: adopt(\.widgetFlight, from: stored)
         case .compactBarCommands: adopt(\.compactBarCommands, from: stored)
         case .searchScopes: adopt(\.searchScopes, from: stored)
         case .launcherShowsSuggestions: adopt(\.launcherShowsSuggestions, from: stored)
@@ -813,9 +827,9 @@ final class AppSettings {
         case .quicklinkConfirmsBeforeDelete: adopt(\.quicklinkConfirmsBeforeDelete, from: stored)
         case .appleShortcutsEnabled: adopt(\.appleShortcutsEnabled, from: stored)
         case .extensionsEnabled: adopt(\.extensionsEnabled, from: stored)
-        case .extensionsShowInLauncher: adopt(\.extensionsShowInLauncher, from: stored)
-        case .extensionPackageManager: adopt(\.extensionPackageManager, from: stored)
-        case .extensionCustomSearchPaths: adopt(\.extensionCustomSearchPaths, from: stored)
+        #if DEBUG
+            case .extensionDeveloperMode: adopt(\.extensionDeveloperMode, from: stored)
+        #endif
         case .calendarEnabled: adopt(\.calendarEnabled, from: stored)
         case .calendarShowInLauncher: adopt(\.calendarShowInLauncher, from: stored)
         case .calendarLauncherLimit: adopt(\.calendarLauncherLimit, from: stored)
@@ -884,7 +898,6 @@ final class AppSettings {
 
     init(defaults: UserDefaults = .standard, domain: String? = Bundle.main.bundleIdentifier) {
         self.defaults = defaults
-        // The only feature switch that defaults on, so absence has to outrank a stored `false`.
         clipboardEnabled =
             defaults.object(forKey: Key.clipboardEnabled.rawValue) == nil
             || defaults.bool(forKey: Key.clipboardEnabled.rawValue)
@@ -920,6 +933,9 @@ final class AppSettings {
             ?? .none
         hyperKeySecureInputCompatibility = defaults.bool(
             forKey: Key.hyperKeySecureInputCompatibility.rawValue)
+        emojiEnabled =
+            defaults.object(forKey: Key.emojiEnabled.rawValue) == nil
+            || defaults.bool(forKey: Key.emojiEnabled.rawValue)
         emojiSkinTone =
             defaults.string(forKey: Key.emojiSkinTone.rawValue).flatMap(EmojiSkinTone.init) ?? .none
         emojiGridColumns =
@@ -946,6 +962,22 @@ final class AppSettings {
         paletteTransparency =
             defaults.object(forKey: Key.paletteTransparency.rawValue) == nil
             ? 0 : min(max(defaults.integer(forKey: Key.paletteTransparency.rawValue), 0), 100)
+        showWidgetsInCompactMode = defaults.bool(forKey: Key.showWidgetsInCompactMode.rawValue)
+        if let data = defaults.data(forKey: Key.widgetLayout.rawValue),
+            let layout = try? JSONDecoder().decode(WidgetLayout.self, from: data), WidgetLayout.valid(layout)
+        {
+            widgetLayout = layout
+        } else {
+            widgetLayout = WidgetLayout()
+        }
+        weatherPlace = defaults.data(forKey: Key.weatherPlace.rawValue).flatMap {
+            guard let place = try? JSONDecoder().decode(WeatherPlace.self, from: $0),
+                place.isValid
+            else { return nil }
+            return place
+        }
+        widgetFlight = defaults.string(forKey: Key.widgetFlight.rawValue).flatMap(
+            FlightNumber.init(rawValue:))
         compactBarCommands =
             defaults.stringArray(forKey: Key.compactBarCommands.rawValue)
             .flatMap(CommandID.compactBarCommands(from:)) ?? CommandID.defaultCompactBarCommands
@@ -1038,17 +1070,7 @@ final class AppSettings {
         snippetDefaultAction =
             defaults.string(forKey: Key.snippetDefaultAction.rawValue)
             .flatMap(SnippetDefaultAction.init) ?? .paste
-        // Opt-in, unlike its siblings: until it is asked for, nothing about extensions is loaded.
-        extensionsEnabled = defaults.bool(forKey: Key.extensionsEnabled.rawValue)
-        extensionsShowInLauncher =
-            defaults.object(forKey: Key.extensionsShowInLauncher.rawValue) == nil
-            || defaults.bool(forKey: Key.extensionsShowInLauncher.rawValue)
-        extensionPackageManager =
-            defaults.string(forKey: Key.extensionPackageManager.rawValue)
-            .flatMap(ExtensionPackageManager.init(rawValue:)) ?? .automatic
-        extensionCustomSearchPaths =
-            defaults.stringArray(forKey: Key.extensionCustomSearchPaths.rawValue) ?? []
-        // Opt-in, like extensions: until it is asked for, EventKit is never loaded.
+        // Opt-in, unlike its siblings: until it is asked for, EventKit is never loaded.
         calendarEnabled = defaults.bool(forKey: Key.calendarEnabled.rawValue)
         calendarShowInLauncher =
             defaults.object(forKey: Key.calendarShowInLauncher.rawValue) == nil
@@ -1115,6 +1137,10 @@ final class AppSettings {
             defaults.object(forKey: Key.quicklinksShowInLauncher.rawValue) == nil
             || defaults.bool(forKey: Key.quicklinksShowInLauncher.rawValue)
         appleShortcutsEnabled = defaults.bool(forKey: Key.appleShortcutsEnabled.rawValue)
+        extensionsEnabled = defaults.bool(forKey: Key.extensionsEnabled.rawValue)
+        #if DEBUG
+            extensionDeveloperMode = defaults.bool(forKey: Key.extensionDeveloperMode.rawValue)
+        #endif
         quicklinkOpensNewWindow = defaults.bool(forKey: Key.quicklinkOpensNewWindow.rawValue)
         quicklinkPassesSelectedText = defaults.bool(
             forKey: Key.quicklinkPassesSelectedText.rawValue)

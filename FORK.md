@@ -28,14 +28,14 @@ locally on one Mac. Everything in `AGENTS.md` still applies; this file only adds
   `Scripts/update-notifier.swift` on first use (and rebuilds when that file changes) so they carry
   Tinycast's icon; clicking one opens the log. It falls back to AppleScript's notification if the
   helper can't post.
-- A conflict only in `Tinycast.xcodeproj/project.pbxproj` resolves itself by regenerating it with
-  XcodeGen.
-- Any other conflict, and a Release build the merge broke, go to a headless Claude Code session
+- Upstream dropped `project.yml` for native Xcode folders and Swift packages, so nothing here runs
+  XcodeGen any more: `Tinycast.xcodeproj` is edited by hand and finds Swift files by folder.
+- A conflict, and a Release build the merge broke, go to a headless Claude Code session
   (`claude -p`) running in the scratch worktree, on the user's own subscription login:
   - `--restricted` confines its file tools to the worktree and ignores every settings file, so the
     merged code's hooks, MCP servers or permission rules never apply; `--strict-mcp-config` too.
   - Bash is limited to named commands: specific git subcommands (no `git *`, which would allow
-    `git -c` and so anything), XcodeGen, `xcodebuild`, and the repo's test, lint and check scripts.
+    `git -c` and so anything), `xcodebuild`, and the repo's test, lint and check scripts.
     `git push` and git's `--output` are denied outright.
   - It is capped at `TINYCAST_UPDATE_CLAUDE_MAX_TURNS` turns (150) and stopped, with everything it
     started, after `TINYCAST_UPDATE_CLAUDE_TIMEOUT` seconds (1800).
@@ -56,7 +56,9 @@ locally on one Mac. Everything in `AGENTS.md` still applies; this file only adds
 
 ## Identity
 
-- Release builds use bundle id `com.tinycast.app.personal` (set in `project.yml`). Any id other than
+- Release builds use bundle id `com.tinycast.app.personal` (`TINYCAST_BUNDLE_IDENTIFIER` in
+  the project-level Release configuration of `Tinycast.xcodeproj/project.pbxproj`, the fork's only
+  change to that file, so put it back after taking upstream's copy). Any id other than
   upstream's stable or beta one resolves to `ReleaseChannel.development`, which is what keeps the
   built-in updater from replacing this fork with an upstream release. Do not change it back.
 - Upstream moved to `com.abueammar.tinycast`; its one-off `BundleIdentifierMigration`, since removed,
@@ -83,8 +85,8 @@ locally on one Mac. Everything in `AGENTS.md` still applies; this file only adds
 - File Search phase 1: `.gitignore` / `.ignore` / `.rayignore` obeyed (Use ignore files in its
   settings), more default exclusions, and ranking that weighs personal folders, recency, files opened
   from Tinycast and depth, for name hits and upstream's through-folder hits alike
-  (`FileSearchIgnoreRules`, `FileSearchUsage`, `FileSearchQuery`, `FileIndex.Lift`; `project.yml` adds
-  the rules file to `FileIndexHelper`). The fork's Include hidden files gave way to upstream's
+  (`FileSearchIgnoreRules`, `FileSearchUsage`, `FileSearchQuery`, `FileIndex.Lift`; the crawl and
+  ranking parts live in upstream's `Sources/FileIndexing/`). The fork's Include hidden files gave way to upstream's
   (`fileSearchIncludesHiddenFiles`); `FileSearchHiddenFilesMigration` carries the old toggle over and
   is deleted after one release.
 - A Table button in the Notes formatting bar inserts an empty three-column table
@@ -106,8 +108,8 @@ locally on one Mac. Everything in `AGENTS.md` still applies; this file only adds
   - Device-local Notes state lives in `NotesLocalState` (one `AppCore` line), not in `AppSettings`.
 - Calculator date phrases Raycast answers (`CalcDatePhrases`, see `docs/features/calculator.md`):
   holidays, `time until`, workday counts, spans like `3 march to 30 may`, `what day is`, week numbers,
-  `days in`, `in 45 days`, `2h 30m`. Tested by `CalcTests+DatePhrases.swift`. Upstream's own date
-  grammar now overlaps it: `CalcDateFacts` answers first, `CalcHolidays` keeps the holidays it knows,
+  `days in`, `in 45 days`, `2h 30m`. In `Packages/CalculatorEngine`, tested by its
+  `DatePhrasesTests`. Upstream's own date grammar now overlaps it: `CalcDateFacts` answers first, `CalcHolidays` keeps the holidays it knows,
   and a span of up to 31 days reads in days as upstream's does.
 - Pinned Calculator History entries that are answered live (`CalculatorPinStore`, `CalculatorPinning`,
   ⌘. on a card or entry). Pins live in `calculator-pins.json` and are not in backups.
@@ -122,8 +124,8 @@ Upstream ships almost daily, so every edit to a shared file is a future merge co
 
 - Prefer new code in its own feature folder, and keep edits to shared files (`AppCore`, `AppIndex`,
   `CommandCatalog`, settings panes) to a few added lines.
-- Fork tests go in files of their own beside upstream's suites (`Tests/TinycastTests/<Area>/`, as
-  `<Suite>+<Topic>.swift` extending one), so upstream's rewrites of its own test files rarely conflict.
+- Fork tests go in files of their own beside upstream's suites (`Tests/TinycastTests/Features/<Area>/`,
+  as `<Suite>+<Topic>.swift` extending one, or a package's own `Tests/`), so upstream's rewrites of its own test files rarely conflict.
 - Never commit a re-sort or reformat of an upstream file. `Scripts/sync-strings.sh` re-sorts all of
   `Localizable.xcstrings`; restore the file and insert only the new entries (translated into every
   language the catalog has) as text in the existing order.

@@ -256,7 +256,6 @@ private struct WindowModeButtonStyle: ButtonStyle {
     }
 }
 
-/// Three glyph steps read as a legend; a true-to-scale "Aa" would look identical at 1.1.
 private struct TransparencyRow: View {
     @Environment(AppSettings.self) private var settings
 
@@ -283,6 +282,7 @@ private struct TransparencyRow: View {
     }
 }
 
+/// Three glyph steps read as a legend; a true-to-scale "Aa" would look identical at 1.1.
 private struct InterfaceSizeRow: View {
     @Environment(AppSettings.self) private var settings
 

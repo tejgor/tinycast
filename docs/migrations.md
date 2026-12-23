@@ -1,35 +1,61 @@
 # Migrations
 
-A migration repairs state that an older release left behind, such as a retired key in
-`settings.json` or an orphaned default. It ships in exactly one stable release and is then deleted,
-so the codebase never carries a history of its past formats.
+Give each temporary migration one entry under **Active migrations**. Add it with the code and
+update it whenever the implementation changes. Someone removing it should be able to work from
+the entry alone.
 
-## Invariants
+| Field               | What to record                                                                                                                                        |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Added               | Date (`YYYY-MM-DD`) and the commit or pull request that introduced the migration.                                                                     |
+| Purpose             | Which old state it repairs, when it runs and which files, keys or records it touches.                                                                 |
+| Safe to remove when | What makes the migration unnecessary, including what happens if someone skips the update.                                                             |
+| Remove              | Exact paths and symbols for the implementation, every call site and any helpers, flags, tests, fixtures, strings or docs used only by this migration. |
+| Keep                | Shared code, data and behavior that must survive removal.                                                                                             |
+| Verify              | Search terms and tests that prove the cleanup is complete and the retained behavior still works.                                                      |
 
-- **Every migration lives in `Tinycast/Migrations/`**, one file and one `<Subject>Migration` type
-  each. Its call sites name that type, so deleting the file fails the build at every one of them.
-- **One stable release, then gone.** `Scripts/check-migrations.sh` fails `lint.sh` and the Release
-  workflow once a stable tag (`vX.Y.Z`) contains the commit that added the file. Beta tags do not
-  count: the beta channel runs it on the way to that stable release.
-- **Missing it must be harmless.** A user who skips that release never runs it, so a migration only
-  tidies. A value a later release depends on is never left to one.
-- **Idempotent and silent.** It runs on every launch of its release, does nothing when there is
-  nothing to repair, and reports nothing.
-- **Every live migration has a row below.** The check fails for a file the table does not name.
+When removing a migration, work through its checklist. Search the repository for the listed symbols
+and keys, inspect every remaining match and run the [affected checks](testing.md#definition-of-done).
+Replace the active entry with a single history row below. A squash merge replaces the branch's
+commits, so cite its pull request rather than a branch commit.
 
-## Adding one
+## Active migrations
 
-Write the type in `Migrations/` and call it from `AppCore.start()` before anything reads the state it
-repairs. Cover it with a suite of its own, so deleting it removes a whole file and one row in
-[testing.md](testing.md). Then add its row here.
+### Combined exchange-rate cache
 
-## Deleting one
+| Field               | Details                                                                                                                                                                                                                                                                                                                                             |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Added               | 2026-12-23 [#2170](https://github.com/abue-ammar/tinycast/pull/2170)                                                                                                                                                                                                                                                                                |
+| Purpose             | On the first cache read, accept an existing flat `currency-rates.json` in the bundle cache. Use its date for fiat and for crypto if it contains coin prices. The next download or failed attempt saves independent entries.                                                                                                                         |
+| Safe to remove when | A release has written separate entries and users who skipped it can redownload rates on their next online conversion. Until then, keep the old table available offline.                                                                                                                                                                             |
+| Remove              | In `Tinycast/Features/Calculator/CurrencyRateStore.swift`, remove the `combined` fallback in `read(_:)`. Remove `Snapshot.pricesCoins` from `Packages/CalculatorEngine/Sources/CalculatorEngine/Currency/CurrencyFeed.swift` and `existingDownloadsKeepWorkingOffline` from `Tests/TinycastTests/Features/Calculator/CurrencyRateStoreTests.swift`. |
+| Keep                | The per-feed cache, file path, retry times and rate conversion tests.                                                                                                                                                                                                                                                                               |
+| Verify              | Search for `pricesCoins` and `existingDownloadsKeepWorkingOffline`. Run `CurrencyRateStoreTests` and `CurrencyTests` with the normal full checks.                                                                                                                                                                                                   |
 
-When the check fails, delete everything the row lists, then the row.
+### Notes menu bar button (fork-only)
 
-## Live migrations
+| Field               | Details |
+| ------------------- | ------- |
+| Added               | 2026-10-27 `696895d2` |
+| Purpose             | At the start of `AppCore.start()`, carries the fork's `notesShowsMenuBarButton` default over to `notesShowsInMenuBar` and strips `notes.showsMenuBarButton` from `settings.json`. |
+| Safe to remove when | The fork's one Mac has run a build with it. Skipping it only means turning Show in Menu Bar on again. |
+| Remove              | `Tinycast/Migrations/NotesMenuBarButtonMigration.swift`, its call in `AppCore.start()` and `Tests/TinycastTests/Migrations/NotesMenuBarButtonMigrationTests.swift`. |
+| Keep                | Upstream's `notesShowsInMenuBar` setting. |
+| Verify              | Search for `NotesMenuBarButtonMigration` and `showsMenuBarButton`. Run `SettingsFileTests`. |
 
-| Migration                        | Repairs                                                                                                                                                                                  | Delete with it                                                                                                                                                                                             |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NotesMenuBarButtonMigration`    | The personal fork's `notes.showsMenuBarButton` left in `settings.json` and its `notesShowsMenuBarButton` default, carried over to `notesShowsInMenuBar`                                   | its call in `AppCore.start()`, `Tests/TinycastTests/Migrations/NotesMenuBarButtonMigrationTests.swift` and its testing.md row                                                                              |
-| `FileSearchHiddenFilesMigration` | The personal fork's `fileSearch.includeHidden` left in `settings.json` and its `fileSearchIncludesHidden` default, carried over to `fileSearchIncludesHiddenFiles`                         | its call in `AppCore.start()`, `Tests/TinycastTests/Migrations/FileSearchHiddenFilesMigrationTests.swift` and its testing.md row                                                                              |
+### File Search hidden files (fork-only)
+
+| Field               | Details |
+| ------------------- | ------- |
+| Added               | 2026-11-18 `acdf00c0` |
+| Purpose             | At the start of `AppCore.start()`, carries the fork's `fileSearchIncludesHidden` default over to `fileSearchIncludesHiddenFiles` and strips `fileSearch.includeHidden` from `settings.json`. |
+| Safe to remove when | The fork's one Mac has run a build with it. Skipping it only means turning Include hidden files on again. |
+| Remove              | `Tinycast/Migrations/FileSearchHiddenFilesMigration.swift`, its call in `AppCore.start()`, `Tests/TinycastTests/Migrations/FileSearchHiddenFilesMigrationTests.swift` and its mention in `docs/features/file-search.md`. |
+| Keep                | Upstream's `fileSearchIncludesHiddenFiles` setting and the fork's `fileSearchUsesIgnoreFiles`. |
+| Verify              | Search for `FileSearchHiddenFilesMigration` and `includeHidden`. Run `SettingsFileTests` and `FileSearchTests`. |
+
+## Removed migrations
+
+| Migration                       | Added                     | Removed                                                              |
+| ------------------------------- | ------------------------- | -------------------------------------------------------------------- |
+| Developer extension preferences | 2026-12-19 `7a4d6d198455` | 2026-12-21 [#2160](https://github.com/abue-ammar/tinycast/pull/2160) |
+| Legacy extension removal        | 2026-12-19 `7a4d6d198455` | 2026-12-21 [#2160](https://github.com/abue-ammar/tinycast/pull/2160) |

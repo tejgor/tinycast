@@ -26,6 +26,7 @@ struct NoteEditorView: NSViewRepresentable {
         scrollView.automaticallyAdjustsContentInsets = false
 
         let textView = NoteTextView(usingTextLayoutManager: true)
+        textView.setAccessibilityIdentifier("notes.editor")
         Self.configure(textView)
         textView.delegate = context.coordinator
         textView.editorUndoManager = context.coordinator.editorUndoManager

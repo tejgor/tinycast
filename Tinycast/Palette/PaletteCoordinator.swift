@@ -5,6 +5,7 @@ import AppKit
 final class PaletteCoordinator {
     private let palette: PaletteState
     private let settings: AppSettings
+    private let widgets: WidgetCoordinator
     private let appIndex: AppIndex
     private let fileSearch: FileSearchSession
     private let menuSearch: MenuSearchSession
@@ -18,6 +19,7 @@ final class PaletteCoordinator {
     init(
         palette: PaletteState,
         settings: AppSettings,
+        widgets: WidgetCoordinator,
         appIndex: AppIndex,
         fileSearch: FileSearchSession,
         menuSearch: MenuSearchSession,
@@ -26,6 +28,7 @@ final class PaletteCoordinator {
     ) {
         self.palette = palette
         self.settings = settings
+        self.widgets = widgets
         self.appIndex = appIndex
         self.fileSearch = fileSearch
         self.menuSearch = menuSearch
@@ -45,6 +48,18 @@ final class PaletteCoordinator {
     /// The app an action acts on: the one displaced, else what a hotkey found frontmost.
     var targetApp: NSRunningApplication? {
         windowController.isVisible ? windowController.previousApp : FrontmostApp.current
+    }
+
+    var pasteTarget: InjectionTarget? {
+        if isVisible { return windowController.previousTarget }
+        if NSApp.keyWindow != nil { return InjectionTarget.current() }
+        return FrontmostApp.current.map(InjectionTarget.external)
+    }
+
+    func dismissForPaste(to destination: InjectionTarget? = nil) -> InjectionTarget? {
+        let target = destination ?? pasteTarget
+        if isVisible { hidePalette(restoreFocus: target?.ownEditor != nil) }
+        return target
     }
 
     /// The own window the palette covered, for anything acting on it after the palette hides.
@@ -80,21 +95,23 @@ final class PaletteCoordinator {
         }
     }
 
-    /// Shows the palette, honoring Pop to Root Search. See docs/features/palette.md#state-flow.
+    /// Shows the palette, honoring Pop to Root Search. See docs/features/palette.md#screens.
     func showPalette(
         mode: PaletteMode, restoreAnyMode: Bool = false, seeding query: String? = nil
     ) {
         let preserved = windowController.consumePreservedState()
         let restoring = preserved && (restoreAnyMode || palette.mode == mode)
         // Resetting a screen the pop to root already reset would only re-render the whole palette.
-        let alreadyFresh = windowController.isPoppedToRoot && palette.mode == mode
+        let alreadyFresh = palette.isPoppedToRoot && palette.mode == mode
         // A carried query always opens the screen fresh: restoring the previous one would drop it.
         if query != nil || !(restoring || alreadyFresh) {
             navigate(to: mode)
         }
         if let query { palette.query = query }
-        // A restored empty field has nothing to keep open, so compact mode summons the bar again.
-        if !windowController.isVisible, queryIsBlank { palette.forceExpanded = false }
+        // A restored empty field reopens in the user's compact layout.
+        if !windowController.isVisible, palette.query.allSatisfy(\.isWhitespace) {
+            palette.forceExpanded = false
+        }
         // Before the show: `targetApp` must still name the app in front, and no row may pop in.
         onScreenOpening?(palette.mode)
         windowController.show()
@@ -109,12 +126,17 @@ final class PaletteCoordinator {
     }
 
     /// Root search onto `entry` alone, for a command whose shortcut lacks values.
-    func showArguments(of entry: AppEntry, values: [String: String]) {
+    func showArguments(of entry: AppEntry, values: [String: String], launchContext: String? = nil) {
         showPalette(mode: .launcher, seeding: entry.name)
         // After the show: `prepare` runs inside it and would clear everything set beforehand.
         palette.argumentEntryID = entry.id
-        for (field, value) in values {
-            palette.commandArguments[PaletteState.argumentKey(entry.id, field)] = value
+        if entry.kind == .extensionCommand {
+            palette.extensionArgumentDraft = .init(
+                entryID: entry.id, values: values, launchContext: launchContext)
+        } else {
+            for (field, value) in values {
+                palette.commandArguments[PaletteState.argumentKey(entry.id, field)] = value
+            }
         }
         palette.pendingArgumentEntryID = entry.id
     }
@@ -134,15 +156,11 @@ final class PaletteCoordinator {
         windowController.popToRootNow()
     }
 
-    var paletteIsCollapsed: Bool {
-        settings.compactMode
-            && !palette.forceExpanded
-            && palette.mode == .launcher
-            && queryIsBlank
-    }
-
-    private var queryIsBlank: Bool {
-        palette.query.trimmingCharacters(in: .whitespaces).isEmpty
+    var presentation: PalettePresentation {
+        .resolve(
+            compactMode: settings.compactMode, mode: palette.mode,
+            forceExpanded: palette.forceExpanded, query: palette.query,
+            showCompactWidgets: settings.showWidgetsInCompactMode && !widgets.layout.visible.isEmpty)
     }
 
     func expandFromCompact() {
@@ -150,7 +168,7 @@ final class PaletteCoordinator {
     }
 
     func syncPaletteSize() {
-        windowController.applyCollapsed(paletteIsCollapsed)
+        windowController.syncPaletteSize()
     }
 
     // MARK: - Dragging

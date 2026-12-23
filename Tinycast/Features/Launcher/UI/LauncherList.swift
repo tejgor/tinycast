@@ -1,3 +1,5 @@
+import CalculatorEngine
+import FileIndexing
 import SwiftUI
 
 struct LauncherList: View {
@@ -12,7 +14,10 @@ struct LauncherList: View {
     let matchCount: Int
     /// Changes only when the list should scroll, so mouse selection never yanks it.
     let scroll: ScrollIntent
-    /// The card at flat index 0, when one leads. At most one ever does.
+    let widgetsOnly: Bool
+    let widgetSlots: [WidgetLayout.Slot]
+    let selectedWidget: LauncherWidget?
+    let onWidgetActions: (LauncherWidget) -> Void
     var card: LeadCard?
     var cardSelected = false
     var onActivateCard: () -> Void = {}
@@ -88,6 +93,7 @@ struct LauncherList: View {
     }
 
     private var firstRowSelected: Bool {
+        if selectedWidget != nil { return true }
         if card != nil { return cardSelected }
         return selectedRowID != nil && selectedRowID == (favorites.first?.id ?? results.first?.id)
     }
@@ -106,6 +112,7 @@ struct LauncherList: View {
     }
 
     private var rows: [Row] {
+        guard !widgetsOnly else { return [] }
         var rows: [Row] = []
         if let card { rows = [.header(card.sectionTitle), .card(card)] }
         let meetings = results.prefix(meetingCount)
@@ -155,13 +162,24 @@ struct LauncherList: View {
 
     var body: some View {
         let rows = rows
+        let topPadding = widgetsOnly ? metrics.size.compactHeight + metrics.spacing.md : metrics.spacing.xs
         return Group {
-            if results.isEmpty && favorites.isEmpty && card == nil && files == nil && fallbacks == nil {
+            if widgetSlots.isEmpty && results.isEmpty && favorites.isEmpty && card == nil && files == nil
+                && fallbacks == nil
+            {
                 EmptyResults(text: String(localized: "No apps found"))
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(spacing: 0) {
+                            if !widgetSlots.isEmpty {
+                                WidgetRow(
+                                    slots: widgetSlots, compact: widgetsOnly, selected: selectedWidget,
+                                    onActions: onWidgetActions
+                                )
+                                .padding(.bottom, widgetsOnly ? 0 : metrics.spacing.xs)
+                                .selectionFrame(selectedWidget != nil)
+                            }
                             ForEach(rows) { row in
                                 switch row {
                                 case .header(let title):
@@ -219,16 +237,20 @@ struct LauncherList: View {
                             }
                         }
                         .padding(.horizontal, metrics.spacing.md)
-                        .padding(.top, metrics.spacing.xs)
+                        .padding(.top, topPadding)
                         .padding(.bottom, metrics.spacing.md)
                         .hideNativeScrollers()
                         .scrollOriginAnchor()
                     }
+                    .scrollBounceBehavior(widgetsOnly ? .basedOnSize : .automatic, axes: .vertical)
                     .edgeDissolve()
                     .thinScrollbar()
                     // Snap to the origin on the first row so its header shows too.
                     .scrollFollowsSelection(
-                        scroll, row: selectedRowID, atOrigin: firstRowSelected, proxy: proxy)
+                        scroll, row: selectedRowID, atOrigin: firstRowSelected, proxy: proxy
+                    )
+                    // Count the compact header in the content so the edge fade sees the whole row.
+                    .ignoresSafeArea(.container, edges: widgetsOnly ? .top : [])
                 }
             }
         }
@@ -353,10 +375,6 @@ private struct AppRow: View {
                 }
             }
             Spacer()
-            if let refresh = app.backgroundRefresh {
-                ExtensionRefreshIndicator(state: refresh)
-                    .font(metrics.typography.rowTrailing)
-            }
             SlotChordReveal(slot: slot) {
                 if app.kind == .meeting {
                     MeetingEntryContent(entryID: app.id) { MeetingTiming(meeting: $0, now: $1) }

@@ -1,7 +1,8 @@
 enum SettingsTab: CaseIterable, Identifiable {
     case general, iCloudSync, applications, systemSettings, systemActions, commands, quicklinks,
         appleShortcuts,
-        fallbacks, clipboard, snippets, fileSearch, windowManagement, navigation, notes, calendar, emoji,
+        fallbacks, widgets, clipboard, snippets, fileSearch, windowManagement, navigation, notes, calendar,
+        emoji,
         dictation, ai, quickActions, extensions, permissions, backup, about
     /// The case, never an index: a selectable `List` flattens section and row IDs together.
     var id: Self { self }
@@ -22,6 +23,7 @@ enum SettingsTab: CaseIterable, Identifiable {
         case .commands: "commands"
         case .quicklinks: "quicklinks"
         case .appleShortcuts: "apple-shortcuts"
+        case .widgets: "widgets"
         case .fallbacks: "fallbacks"
         case .clipboard: "clipboard"
         case .snippets: "snippets"
@@ -51,9 +53,11 @@ enum SettingsTab: CaseIterable, Identifiable {
         case .commands: return String(localized: "Commands")
         case .quicklinks: return String(localized: "Quicklinks")
         case .appleShortcuts: return String(localized: "Apple Shortcuts")
+        case .widgets: return String(localized: "Widgets")
         case .fallbacks: return String(localized: "Fallbacks")
         case .ai: return String(localized: "AI")
         case .quickActions: return String(localized: "Quick Actions")
+        case .extensions: return String(localized: "Extensions")
         case .dictation: return String(localized: "Dictation")
         case .fileSearch: return String(localized: "File Search")
         case .notes: return String(localized: "Notes")
@@ -63,7 +67,6 @@ enum SettingsTab: CaseIterable, Identifiable {
         case .clipboard: return String(localized: "Clipboard")
         case .emoji: return String(localized: "Emoji & Symbols")
         case .calendar: return String(localized: "Calendar")
-        case .extensions: return String(localized: "Extensions")
         case .permissions: return String(localized: "Permissions")
         case .backup: return String(localized: "Backup")
         case .about: return String(localized: "About")
@@ -80,9 +83,11 @@ enum SettingsTab: CaseIterable, Identifiable {
         case .commands: return "terminal.fill"
         case .quicklinks: return "link"
         case .appleShortcuts: return "square.2.layers.3d.fill"
+        case .widgets: return "rectangle.3.group.fill"
         case .fallbacks: return "arrow.turn.down.right"
         case .ai: return "sparkles"
         case .quickActions: return "wand.and.sparkles"
+        case .extensions: return "puzzlepiece.extension.fill"
         case .dictation: return "waveform"
         case .fileSearch: return "doc.text.magnifyingglass"
         case .notes: return "text.page.fill"
@@ -92,7 +97,6 @@ enum SettingsTab: CaseIterable, Identifiable {
         case .clipboard: return "list.clipboard.fill"
         case .emoji: return "face.smiling.inverse"
         case .calendar: return "calendar"
-        case .extensions: return "puzzlepiece.extension.fill"
         case .permissions: return "lock.shield.fill"
         case .backup: return "arrow.up.arrow.down.circle.fill"
         case .about: return "info.circle.fill"
@@ -112,7 +116,7 @@ enum SettingsTab: CaseIterable, Identifiable {
         case .calendar: return .red
         case .appleShortcuts, .dictation: return .pink
         case .ai: return .purple
-        case .clipboard, .quickActions: return .indigo
+        case .clipboard, .quickActions, .widgets: return .indigo
         case .snippets: return .brown
         }
     }
@@ -139,10 +143,10 @@ enum SettingsSection: CaseIterable, Identifiable {
         case .launcher:
             return [
                 .applications, .systemSettings, .systemActions, .commands, .quicklinks,
-                .appleShortcuts, .fallbacks
+                .appleShortcuts, .fallbacks, .widgets
             ]
         case .features:
-            // Everyday tools first; AI and extensions are opt-in extras.
+            // Everyday tools first; AI is an opt-in extra.
             return [
                 .clipboard, .snippets, .fileSearch, .windowManagement, .navigation, .notes,
                 .calendar, .emoji, .dictation, .ai, .quickActions, .extensions

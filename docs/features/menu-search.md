@@ -41,11 +41,11 @@ ranking runs in memory over it, and activating a row re-resolves the live elemen
 - **Nothing outlives the show.** `hidePalette` and every mode change call `MenuSearchSession.reset()`,
   which cancels the walk task and drops both arrays. A superseded walk never publishes: `startWalk`
   bumps `revision`, and a landing walk that does not match it is discarded.
-- **The walk runs off-main, and holds no actor state.** `AXMenuAccess` is a pure `enum` of static
-  functions driven by `Task.detached` from `MenuSearchSession`. There is no second actor.
-- **Accessibility is gated twice.** `Permissions.ensureAccessibility()` runs on open _and_ on
-  activate: a grant revoked while the palette is open must not reach `AXUIElementPerformAction`.
-  The open gate sits in both `show()` and `load()`, because a restore reaches `load()` alone.
+- **The walk runs off the main actor.** `MenuSearchSession` runs the blocking `AXMenuAccess`
+  calls in a detached task and receives a snapshot of menu items.
+- **Menu access belongs to the captured app.** Only an explicit open can request access. A restore
+  checks silently. If access disappears during the walk, its rows are discarded. Activation checks
+  exclusions and access again before bringing the app forward and pressing the item.
 - **An excluded app is refused, never filtered.** `MenuSearchTarget.classify` answers `.excluded`
   from `AppSettings.menuSearchDisabledApps`, before the menu-bar test so an excluded accessory app
   does not read as menu-less, and `load()` starts no walk at all. Filtering a walked snapshot would

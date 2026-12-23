@@ -69,8 +69,7 @@ uninstall` and `brew list` keep working unchanged.
 A pill cannot hold a failure's text, so Details opens a dialog with the reason and Try Again.
 
 The pill sits beside the menu circle in the footer. The compact bar has no footer, so there it ends
-the header row. It cannot reuse `ExtensionToastPill`, because extension views stay in
-`Features/Extensions/`, and an extension toast covers it.
+the header row.
 
 ## Channel and version
 
@@ -89,8 +88,8 @@ its `prerelease` flag is treated as mis-published and skipped.
 
 ## Checking
 
-`UpdateCheckStore` copies `CurrencyRateStore`: a private `.ephemeral`, `urlCache = nil` session, a
-self-rescheduling pump, and one atomic JSON file.
+`UpdateCheckStore` schedules its own checks and uses a private `.ephemeral` session with
+`urlCache = nil`. It saves the latest result in one atomic JSON file.
 
 ```text
 ~/Library/Caches/<bundle-id>/update-check.json

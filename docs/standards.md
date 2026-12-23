@@ -1,35 +1,19 @@
 # Engineering standards
 
-How code in Tinycast is written. This is **guidance**: it describes what the codebase already looks
-like so that new code reads like it was there all along, and a good reason to depart from it is a good
-reason. What is actually checked is the bar in
-[testing.md](testing.md#definition-of-done); the rules that may not be broken at all are the
-Non-negotiables in [`AGENTS.md`](../AGENTS.md).
-
-When this document and the code disagree, the code is probably right and this file is stale. Fix it.
+Use these conventions alongside the [project invariants](../AGENTS.md#non-negotiables) and
+[required checks](testing.md#definition-of-done). If code and documentation disagree, check the
+affected behavior, tests and supported platforms before changing either.
 
 ## Posture
 
-Tinycast supports macOS 26 and later, with macOS 27 strongly preferred. Swift 6+ with complete strict
-concurrency is required. Prefer the latest Swift patterns and modern Apple APIs, following
-[`AGENTS.md`](../AGENTS.md#posture-modern-first-always).
+Tinycast supports macOS 26 and later, with macOS 27 strongly preferred. Use Swift 6 with complete
+strict concurrency checking. Prefer modern Apple APIs such as Observation and `SMAppService`.
+Check the SDK and compiler used locally and in CI. Guard newer APIs where necessary to keep
+macOS 26 working.
 
-Verify API and language-feature availability against the SDK and compiler used by the build and CI.
-Use direct availability checks where macOS 27+ APIs require them to preserve macOS 26 support. Do not
-introduce compatibility layers, legacy workarounds, support below macOS 26 or speculative fallbacks.
-Migration code lives only in `Migrations/` and is deleted after one stable release; see
-[migrations.md](migrations.md).
-
-In practice that means Observation and never `ObservableObject` or `@Published`; `SMAppService` and
-never an `LSSharedFileList` shim. Adopt successors directly and delete obsolete call sites rather
-than wrapping an old spelling.
-
-**Prefer synchronous code.** Keep short UI and state operations synchronous on `@MainActor`.
-Introduce concurrency only for genuinely asynchronous operations or blocking work that must leave
-the main actor. Shared state alone does not justify `async`, a `Task`, or an actor. Preserve
-synchronous callback returns and event ordering. When concurrency is needed, prefer structured
-concurrency with clear ownership and cancellation. Strict concurrency checking enforces safety;
-it does not require making operations asynchronous.
+Treat deprecated APIs as defects. Replace them in the code you touch when the successor supports
+the required behavior. Keep an older call only where a supported system still needs it. Delete
+obsolete wrappers once callers have migrated. Do not add speculative compatibility layers.
 
 Carbon has two deliberate capability-gap uses. The global hotkey engine uses `RegisterEventHotKey`
 because nothing modern can register a system-wide chord, and `CGEventTap` cannot see a lone modifier
@@ -46,15 +30,16 @@ setting runs only when the user asks and can be reversed: Bluetooth power, the H
 
 Full detail in [architecture.md](architecture.md); the rules a new feature has to satisfy:
 
-- **One folder per feature** under `Tinycast/Features/<Name>/`, holding everything that feature owns:
-  its model, its services, its views and its own Settings panes.
-- A larger feature splits into `Model/` (pure), `Service/` (effects), `UI/` (views and the feature's
-  coordinator) and `Settings/` (its panes). A small one stays flat. Split when the flat folder stops being
-  scannable, not on principle.
+- **One folder per feature** under `Tinycast/Features/<Name>/`. Keep small features flat and group
+  larger ones by function, such as `AI/Chat/` and `AI/PlanUsage/`. Within a feature, use `Model/`
+  for decisions, `Service/` for effects, `UI/` for views and coordinators, and `Settings/` for panes
+  when these divisions help navigation.
+- A component that can build and run its tests independently can live under `Packages/`. Keep the
+  public API limited to what callers use. The app owns the UI, lifecycle and system access.
 - **`Model/` may not import AppKit or SwiftUI.** Everything from the environment is injected: the clock,
   the filesystem, the home directory, the rates table. This is the enforced rule below.
-- New long-lived state belongs on `AppCore`, wired in `load()` or `start()`. Do not create a second
-  singleton.
+- Follow the [ownership and startup rules](architecture.md#single-owner-core). Keep state with
+  the feature that controls its lifetime. Wire app-wide dependencies in `AppCore`.
 - A Settings pane lives with its feature. Only a pane no feature owns lives in `Settings/Panes/`.
 - Shared visual primitives go in `DesignSystem/`, system shims in `Platform/`. Neither may depend on a
   feature.
@@ -83,6 +68,7 @@ fit the table.
 | `Monitor`     | Watches an external stream and reports changes; owns no policy                |
 | `Scanner`     | Reads the filesystem or system state to produce candidates                    |
 | `Runner`      | Performs one effectful operation on request                                   |
+| `Scheduler`   | Repeats work on a timer whose tolerance lets macOS coalesce the wake          |
 | `Launcher`    | An `NSWorkspace.open` wrapper specifically                                    |
 | `Center`      | The Carbon registration layer specifically                                    |
 | `Access`      | One surface's raw platform reads, shared so its walkers cannot disagree       |
@@ -94,18 +80,14 @@ fit the table.
 | `Lexer`       | Splits text into classified token ranges in one pass; never rejects input     |
 | `Policy`      | A pure decision: no state, no effects                                         |
 | `Remapper`    | Keeps one HID key mapping on every matching device, including later arrivals  |
-| `Migration`   | Repairs state an older release left behind; deleted after one stable release  |
 | `Lock`        | Holds a cross-process exclusive claim that the kernel frees on exit           |
 | `Link`        | One process's typed line to another of this app's processes                   |
 | `Mirror`      | Keeps two processes' copies of shared state in step                           |
-| `Library`     | Another process's collection, read locally and changed through its owner      |
 
-`Manager` is the one worth thinking twice about. It means _lifecycle plus policy_, which is a lot for one
-type, so there are only three: `ClipboardManager` (polls, and owns the capture policy and the
-paste-side handshake), `HotKeyManager` (persists bindings, and drives Carbon registration and
-double-tap dispatch) and `HyperKeyManager` (drives the tap, the remap and their pauses, and owns the
-conflict and Secure Input policy). Another is fine if it genuinely owns both halves, but check first
-whether `Store`, `Monitor` or `Coordinator` describes it better, because usually one of them does.
+Use `Manager` for a type that owns both lifecycle and policy. For example, `ClipboardManager` owns
+polling, capture policy and the paste handshake. `HotKeyManager` persists bindings and drives Carbon
+registration and double-tap dispatch. Check whether `Store`, `Monitor` or `Coordinator` describes
+the responsibility more precisely.
 
 `Registry` and `ViewModel` are retired: a static table is a `Catalog`, shared app state is a `State`.
 SwiftUI-layer names (`View`, `Screen`, `Card`, `Row`, `Sheet`) are a separate vocabulary and are not
@@ -124,33 +106,35 @@ Match the surrounding code. Beyond that:
 
 - **Early returns over nesting.** A `guard` at the top beats an `if` wrapping the body.
 - `let` unless mutation is needed. No abbreviations in names: `index`, not `idx`.
-- Prefer a named constant or a small type to a comment explaining a literal.
-- Keep types and functions to a single responsibility. If a function needs a section comment, it wants to
-  be two functions.
-- Views stay declarative and thin. Business logic lives in a model, a store or a coordinator; a `body`
-  that decides things is the most common way this codebase gets worse.
+- Use names that make the purpose of a value or operation clear. Split functions when their
+  responsibilities can be understood and tested separately.
+- Keep views declarative. Put business decisions in the feature's existing model, store or
+  coordinator. Keep transient presentation state local to the view.
 - Prefer composition over a long `body`. Extract a subview before extracting a `@ViewBuilder` helper.
 - Errors surface through `DialogController` (something the user must acknowledge) or
   `MessageHUDController` (something transient). Never a `print`, never a silent `try?` on a path the user
   cares about.
 - Diagnostics go through `Logger` with a per-subsystem category, and timings through
   `Platform/Signposts.swift`. Neither is a substitute for the other.
-- Delete dead code rather than commenting it out or leaving a compatibility path behind it.
+- Remove code made obsolete by the change after checking callers, stored data and supported systems.
 
 ## Concurrency and lifetime
 
-Swift 6 language mode: data-race violations are hard errors, and that is the design, not an obstacle.
-
-- **`@MainActor` is the default.** Almost everything has UI coupling or identity; assume main actor
-  unless there is a reason.
-- Heavy or IO-bound work goes off-main explicitly. Prefer `@concurrent` async functions when work must
-  leave the caller's actor; use `Task.detached` when an independent task is needed. `async` or
-  `nonisolated` alone does not guarantee off-main execution; check the actual isolation and compiler
-  settings. Keep pure work separate from UI state and do not introduce a custom actor.
+- Keep UI and app state on `@MainActor`. Use synchronous calls for short operations. Preserve callback
+  return values and event ordering. The project and packages leave default isolation unchanged.
+- Prefer structured concurrency when work is asynchronous. Move blocking I/O and expensive computation
+  off the main actor. Prefer `@concurrent` for an async function that must leave its caller's actor.
+  Reserve `Task.detached` for independent work with explicit lifetime and cancellation handling.
+- Prefer the owner's existing isolation. Introduce a dedicated actor only when concurrent access
+  to mutable state requires independent isolation. Avoid unnecessary actor hops and preserve event
+  ordering across suspension points.
 - Use `Sendable` for model values shared across isolation boundaries and `sending` for exclusive
-  ownership transfer. Reach for `@unchecked Sendable` or `nonisolated(unsafe)` only with a written
-  reason, and never for convenience.
-- **No new `MainActor.assumeIsolated`.** It traps at runtime if the assumption is ever wrong.
+  ownership transfer. Protect small shared state with `Mutex`, which the compiler can check, before
+  reaching for `@unchecked Sendable` or `nonisolated(unsafe)`. Use those only with a written reason,
+  and never for convenience.
+- Prefer compiler-enforced actor isolation. Use `MainActor.assumeIsolated` only when a synchronous
+  callback guarantees main-actor execution and that guarantee cannot be expressed statically.
+  Document the guarantee.
 - Long-lived service tasks are stored and cancelled in `stop()` or `deinit`; SwiftUI `.task` follows
   the view lifetime. Every long-lived task has an owner and teardown.
 - Cancellation is cooperative. Propagate it to detached or callback-backed work owned by the caller;
@@ -161,7 +145,7 @@ Swift 6 language mode: data-race violations are hard errors, and that is the des
   without leaving a waiter suspended, resuming twice or leaking owned producer work.
 - Block observers go through the RAII `NotificationToken` (`Platform/NotificationToken.swift`), not a
   bare `addObserver` plus removal in `deinit`.
-- A child process is started with `runObservingExit()` (`Platform/ProcessExit.swift`) and awaited
+- A child process is started with `runObservingExit()` (`Platform/Processes/ProcessExit.swift`) and awaited
   through the `ProcessExit` it returns, never `waitUntilExit()`: that spins the calling thread's run
   loop, which on a GCD thread can miss the exit and block forever.
 - Use `[weak self]` where a closure or task would form a cycle or retain its owner beyond the intended
@@ -175,7 +159,10 @@ Two gotchas worth knowing before they cost an afternoon:
 
 - **`withObservationTracking`'s `onChange` is a willSet hook.** It fires _before_ the write lands, so a
   re-read must be deferred into a `Task`, which is also where the tracking is re-armed, since the
-  closure is one-shot. `AppCore.track` is the shape to copy.
+  closure is one-shot. `AppCore` has one helper for this, `track`: reuse it there instead of writing
+  another loop. Elsewhere prefer `for await` over `Observations` in an owned, cancelled task. It yields
+  the current value first, then the latest value after each change, so quick writes can merge into one.
+  Keep `withObservationTracking` where the first read must be synchronous.
 - **A signpost interval leaks if the wrapped work throws.** The `.end` emit is skipped on the throw path
   unless it is in a `defer`. `Signposts.interval` already does this.
 
@@ -194,14 +181,13 @@ Use `@Observable` for UI state rather than `ObservableObject` or `@Published`:
 
 ## Performance and memory
 
-Budgets, not aspirations:
-
-- **Resident memory under 100 MB, always.** No feature is worth going over. Memory returns to baseline
-  after the palette closes.
-- Launch is the thing the app protects most. Work added to `AppCore.start()` or to an initialiser is the
-  most expensive place to put it; defer it into a `Task` or do it on first use.
-- The palette must feel instant. Anything on the summon path is resolved once per show, never per render.
-- Zero leaks and no retain cycles. Ownership is a tree with `AppCore` at the root.
+- **Memory.** Aim for about 100 MB of RAM or less with Extensions off. With Extensions on, usage
+  varies by workload. For 30–40 installed extensions, the rough target is under 350 MB total. Keep
+  memory as low as possible after the palette closes, ideally back at baseline.
+- Keep launch work small. Defer optional work until first use when possible. Preserve the order of
+  startup operations that depend on one another.
+- Avoid repeated work on the palette's summon and render paths.
+- Release resources when their owner stops. Check callbacks and long-lived tasks for retain cycles.
 
 Beyond that:
 
@@ -213,33 +199,18 @@ Beyond that:
 
 ## Simplicity and maintainability
 
-The bar the whole codebase is held to, and the reason it stays legible:
-
-- Prefer the simplest correct solution. Clever is a cost paid by whoever reads it next.
-- **Do not add an abstraction until it removes more complexity than it adds.** Protocols, generics and
-  factories need a present purpose, such as an injected effect boundary or shared behaviour. A single
-  conformer or use alone is not a defect; an abstraction that only forwards needs no extra layer.
-- Preserve existing behaviour unless the task is to change it. Behaviour changes are decisions, and
-  decisions get discussed.
-- Delete rather than deprecate. There is no audience for a compatibility layer in an app with no API.
-- Leave the codebase cleaner than you found it, but in a separate commit from the change that noticed.
+- Prefer the simplest correct solution. Keep unrelated cleanup out of the change.
+- Add an abstraction when it reduces complexity or makes a real effect testable. A single conformer
+  can be enough for a useful protocol.
+- Preserve behavior outside the request, including compatibility with existing data and supported
+  versions of macOS.
 
 ## Comments
 
-Minimal code, not annotated prose.
-
-1. **One line.** Never two consecutive comment lines. If it needs two, it needs a named function, a named
-   constant, or a type.
-2. **Hard cap 100 characters**, including indentation. Longer belongs in a doc under `docs/`.
-3. Comment the _why_, the gotcha, or the invariant. Never restate the code, never narrate a sequence,
-   never argue a decision at length in-line.
-4. **Prefer deleting a comment to updating it.**
-5. Never add a comment explaining a change you just made. The diff is not the audience.
-6. A `///` doc comment on a public type or method follows the same rules. It is not a licence to stack
-   lines.
-
-None of this is linted, by choice. A rule that fires after the
-comment is written buys a second edit; these are cheap to get right on the first pass instead.
+Prefer one-line comments under 100 characters. Explain constraints or invariants a reader cannot
+infer from the code. Use multiple lines only when needed to document a public contract or safety
+requirement. Keep useful explanations accurate as the code changes. Avoid narrating the code or
+its change history.
 
 ## Accessibility
 
@@ -254,10 +225,10 @@ AppKit element whose label lookup calls itself until the stack overflows (the cr
 ## Localization
 
 Tinycast ships English plus German, Spanish, French, Japanese, Korean, Portuguese, Russian and
-Simplified Chinese. Every string lives in `Tinycast/Resources/Localizable.xcstrings`, keyed by its
-English source text; the compiler extracts the keys, and `./Scripts/sync-strings.sh` writes them into
-the catalog (Xcode's own build does the same in the IDE). The six privacy prompts live in
-`InfoPlist.xcstrings`, keyed by their `Info.plist` key.
+Simplified Chinese. App strings live in `Tinycast/Resources/Localizable.xcstrings`. Calculator
+answers use the engine's own `Resources/Localizable.xcstrings` and `String(localized:bundle:)`
+with `.module`. Run `./Scripts/sync-strings.sh` to update both catalogs from the compiler's extracted
+keys. The six privacy prompts live in `InfoPlist.xcstrings`, keyed by their `Info.plist` key.
 
 - **SwiftUI's own initializers localize literals already**: `Text("…")`, `Button("…")`, `.help("…")`
   and the rest take a `LocalizedStringKey`. A `String` _variable_ passed to them is shown verbatim, so
@@ -276,9 +247,8 @@ the catalog (Xcode's own build does the same in the IDE). The six privacy prompt
 - **A count is one interpolated string** (`"\(count) items"`) with plural variations in the catalog, never
   a `== 1 ?` branch.
 - **Not language, not in the catalog**: glyphs, separators and samples are `Text(verbatim:)`.
-- **Never localized**: anything from macOS, the user or an extension (app and pane names, user
-  content, everything a Raycast extension supplies or receives) and persisted formats, identifiers,
-  log text, prompts sent to a model, and what the calculator parses.
+- **Never localized**: anything from macOS or the user (app and pane names, user content) and
+  persisted formats, identifiers, log text, prompts sent to a model, and what the calculator parses.
 - **Tinycast's own command names are translated and stay findable in English**: `CommandID`,
   `SystemAction` and `WindowCommand` keep their English source as `englishName`, which the launcher
   indexes as an alternate title.
@@ -293,7 +263,5 @@ names, emoji keywords) reads macOS's own list through `SystemLanguages.preferred
 
 ## What is actually checked
 
-Everything above is guidance. The mechanical bar (the test suite, lint with its purity check, and a
-clean build) is one list, in [testing.md](testing.md#definition-of-done), so that it cannot drift by
-being written down twice. Anything not on it is a judgement call: make it, and say why in the PR if it
-is not obvious.
+The required checks live in [testing.md](testing.md#definition-of-done). Use your judgment for
+anything else and explain the decision in the PR if the reason is unclear.

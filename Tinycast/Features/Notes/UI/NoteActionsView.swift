@@ -121,7 +121,7 @@ private struct NoteActionRow: View {
             Spacer(minLength: Theme.Spacing.md)
             if let shortcut = item.shortcut {
                 Text(verbatim: shortcut)
-                    .font(Theme.Typography.menuShortcut)
+                    .font(Theme.Typography.rowTrailing)
                     .foregroundStyle(Theme.Colors.textTertiary)
             }
         }

@@ -38,11 +38,11 @@ These are the things that quietly break the look if changed. Preserve them unles
 - **Dark is the baseline and its values are frozen.** Every `Theme.Colors` token resolves per appearance, and its **dark branch is the literal the forced-dark build shipped**, restated, never recomputed. Retune a light branch freely; touch a dark one only when the task is to change Dark. `AppCore.applyAppearance()` is the only place an appearance is assigned, from `AppSettings.appearance`; `.system` assigns `nil` so AppKit follows macOS.
 - **New colors go through `Theme.Colors.ramp(dark:light:)`** (an alpha that inverts) or `adaptive(dark:light:)` (two explicit `NSColor`s, for anything that isn't a plain inversion: `panelScrim`, `layoutPreviewGround`). Never a bare `Color.white.opacity(…)` in a view: it disappears in Light.
 - **No grays, no opaque fills on the surface.** Reach for `Theme.Colors.*` instead of `.gray`, `NSColor.windowBackground`, etc.
-- **Some colors stay fixed in both appearances, on purpose.** The `EdgeDissolve`/`OverflowFade` gradients are **mask luminance, not color**; inverting them breaks the dissolve everywhere. `IconTile` and the extension `SymbolTile` keep white ink on a saturated ground, which carries its own contrast; only the system icon style (see "Icon pack") changes how a tile paints. The selected compact shortcut glyph also stays white over its contrasting fill. And `IconCache` cannot use a dynamic `NSColor` at all: it rasterizes off-main, so the surface is carried explicitly and is part of the cache key.
+- **Some colors stay fixed in both appearances, on purpose.** The `EdgeDissolve`/`OverflowFade` gradients are **mask luminance, not color**; inverting them breaks the dissolve everywhere. `IconTile` keeps white ink on a saturated ground, which carries its own contrast; only the system icon style (see "Icon pack") changes how a tile paints. The selected compact shortcut glyph also stays white over its contrasting fill. And `IconCache` cannot use a dynamic `NSColor` at all: it rasterizes off-main, so the surface is carried explicitly and is part of the cache key.
 - **An icon is drawn for a surface _and_ a system icon style, and both move under you.** macOS restyles the icons `NSWorkspace` hands out when System Settings → Appearance → **Icon & widget style** changes, so `IconStyleMonitor` and Tinycast's own appearance both call `IconCache.invalidateStyled()`. **The monitor may not invalidate on the notification itself.** AppKit posts `NSWorkspaceIconAppearanceConfigurationDidChange` before IconServices has swapped what `NSWorkspace` vends (measured at 25–120ms behind, jittering run to run), and the images it hands back are live objects macOS restyles in place, so flattening one on the signal freezes the _outgoing_ style into a bitmap nothing ever invalidates again. `IconStyleMonitor` therefore polls `IconCache.styleFingerprint()` until the pixels actually move, and only then invalidates. Waiting also sidesteps the cost: re-flattening every icon the instant a restyle begins forces a cold IconServices regeneration, measured at 160× the settled draw cost. That drops the cached bitmaps, bumps every cache key so an in-flight decode cannot repopulate a stale one, moves `IconCache.style.generation`, and re-reads the style `IconTile` paints in, so a tile changes on the same frame as the app icons beside it. **Any view that draws an icon must key its fetch on that generation**: wrap the view's own key in `IconRequest`, or call `IconCache.observeStyle()` where the icon is resolved synchronously in a `body`. It is reached through `IconCache` rather than injected precisely because icons are drawn in menus, popovers and every list, where a missed injection would be a silent staleness bug.
 - **No hard dividers between the list and the bars.** The header and bottom bar are `safeAreaInset` overlays with no background; separation comes from `edgeDissolve()`, nothing else. (One deliberate exception: the vertical hairline between a list and its preview pane, as the clipboard and file search screens draw.)
-- **The root clip owns the expanded panel's corner and the window's shape.** `RootPaletteView.body` applies `.background(panelScrim)`, then a `.background` of `Color.clear.glassEffect(.regular, in: Rectangle())` (`.identity` while compact, so the tree never changes), then ends with `.clipShape(RoundedRectangle(26, .continuous))`. Keep the glass square: glass in a rounded shape feathers its own edge, and under a clip of the same curve the corner anti-aliases twice and reads soft (an alpha ramp of 3–8 px at the curve against 2–4 px). Keep the glass _behind_ the scrim rather than wrapping it: given the scrim as its content, the glass keeps its rim brighter above it (107 against 84 on a dark desktop), while a scrim over the glass dims the rim with everything else. The clip is last. AppKit owns only the window; the glass and everything in it are SwiftUI. The clip is what lets macOS read the panel's outline for the system shadow. **Never remove that clip, and never make bare glass the window's content:** with only glass in a borderless window, macOS cannot read a shape and shadows the default window outline instead (rounded top, square bottom), which shows as a pale rectangle and a broken hairline over a light desktop. The shadow and its hairline are the system's, and so is the glass rim, which Liquid Glass lights on the top and bottom edges and fades around the corners; Tinycast draws none of them. Compact uses zero root corner radius and a four-point drawing outset so its native glass shapes own their contours without touching the window boundary.
-- **Transparency thins the scrim (fork-only).** Settings → General → **Transparency** (`AppSettings.paletteTransparency`, 0–100, default 0) scales `panelScrim`'s opacity on the expanded palette, the compact bar and the note window, down to bare glass at 100. Dialogs, HUDs and every other `panelScrim` surface keep the full tint.
+- **The root clip owns the panel's corners and the window's shape.** `RootPaletteView.body` applies `.background(panelScrim)`, then a `.background` of `Color.clear.glassEffect(.regular, in: Rectangle())` (`.identity` for the shortcut bar, so the tree never changes), then ends with `.clipShape(RoundedRectangle(26, .continuous))`. Keep the glass square: glass in a rounded shape feathers its own edge, and under a clip of the same curve the corner anti-aliases twice and reads soft (an alpha ramp of 3–8 px at the curve against 2–4 px). Keep the glass _behind_ the scrim rather than wrapping it: given the scrim as its content, the glass keeps its rim brighter above it (107 against 84 on a dark desktop), while a scrim over the glass dims the rim with everything else. The clip is last. AppKit owns only the window; the glass and everything in it are SwiftUI. The clip is what lets macOS read the panel's outline for the system shadow. **Never remove that clip, and never make bare glass the window's content:** with only glass in a borderless window, macOS cannot read a shape and shadows the default window outline instead (rounded top, square bottom), which shows as a pale rectangle and a broken hairline over a light desktop. The shadow and its hairline are the system's, and so is the glass rim, which Liquid Glass lights on the top and bottom edges and fades around the corners; Tinycast draws none of them. Compact uses zero root corner radius and a four-point drawing outset so its native glass shapes own their contours without touching the window boundary.
+- **Transparency thins the scrim (fork-only).** Settings → General → **Transparency** (`AppSettings.paletteTransparency`, 0–100, default 0) scales `panelScrim`'s opacity on the expanded palette, compact widgets, the compact bar and the note window, down to bare glass at 100. Dialogs, HUDs and every other `panelScrim` surface keep the full tint.
 - **Don't use the native scroll edge effect.** Inside a transparent panel it renders a hard-bounded rectangle. Use `edgeDissolve()`, or a gradient `mask` where a surface owns its own fade; `scrollEdgeEffectStyle` draws a _material_ where a scroll view meets a safe area, so over a surface that already has `panelScrim` and glass it composites to nothing. Tried and rejected on `QuickActionResultView`, with and without `safeAreaBar`. This is a rule about the borderless panels; the Settings window is a titled `NSWindow` whose system titlebar draws the band itself (see "Settings").
 - **Test over a light desktop.** Transparency and corner masking bugs only show over bright wallpaper. Dark wallpaper hides them.
 - **No `NSAlert` or system popovers.** Every confirmation, failure report, value prompt and transient readout is Tinycast's own SwiftUI surface (see "Dialogs & HUD"). The Settings window is the one exception (see "Settings"). An Aqua alert on an alpha-over-vibrancy app reads as a different product, and its `runModal` run loop keeps Carbon hotkeys firing underneath.
@@ -56,13 +56,19 @@ These are the things that quietly break the look if changed. Preserve them unles
   site checks the setting itself, and Reduce Motion keeps trimming movement where it did while
   animations are on. Activity indicators (spinners, `symbolEffect` loaders, the dictation pulse)
   keep running, because they report work rather than move between states.
-- **A dialog has three independent axes; never let one infer another.** The **icon** (`DialogRequest.symbol`, required) is always the _subject's_ own glyph: a command being confirmed uses its `SystemAction.sfSymbol`, so the Restart dialog shows the same icon as the Restart row. Tone never picks an icon. The **tone** (`DialogTone`: `.neutral` / `.success` / `.danger`) tints only that glyph. The **button** takes its color from `DialogAction.Role` (`.standard` white / `.destructive` red / `.cancel` secondary), so a red-glyph security warning can still carry a plain white button, as "Import executable commands?" does.
+- **A dialog has three independent axes; never let one infer another.** The **icon** (`DialogRequest.symbol`) is always the _subject's_ own glyph: a command being confirmed uses its `SystemAction.sfSymbol`, so the Restart dialog shows the same icon as the Restart row. Tone never picks an icon. The **tone** (`DialogTone`: `.neutral` / `.success` / `.danger`) tints only that glyph. The **button** takes its color from `DialogAction.Role` (`.standard` white / `.destructive` red / `.cancel` secondary), so a red-glyph security warning can still carry a plain white button, as "Import executable commands?" does.
 - **Resolve every glyph through `SymbolImage`, not `Image(systemName:)`.** Some catalog symbols are bundled assets in `Assets.xcassets` (`toggleBluetooth`), and `Image(systemName:)` silently renders nothing for those.
-- **↵ runs the primary action, Escape cancels, and Cancel always renders leading** (the left button), matching macOS convention. A button never prints its key cap; a deliberate hover reveals its outlined `KeyCapChip` in a `Tooltip`.
+- **↵ runs the default action and Escape cancels.** Cancel leads a horizontal pair. A button’s native help tag reveals its keyboard shortcut on hover.
   Native launcher forms save with **⌘↵**; a textarea keeps Return for line breaks.
-- **In the palette, a hover label is Tinycast's `tooltip`, never `.help()`**: an AppKit tooltip never appears while the app sits inactive behind the non-activating panel. A Settings window activates the app, so `.help()` shows there and stays the label to use. The tooltip hangs above its control by default; a control in the palette header passes `edge: .bottom`, since above it is off the window, and a label may run to several lines: the chat's attachment pill lists every staged name.
-  Native form controls opt into `dismissOnPress` to hide the label until the next hover.
-- **A transient readout is a HUD, not a dialog.** `VolumeHUDController`'s box is volume and mute only, since that one needs an actual level and number; the room just entered is `RoomHUDController`'s pill, which names its subject; every other success or info confirmation goes through `MessageHUDController`'s pill, whose leading glyph _is_ its `DialogTone`. The message pill has no subject to name, so the icon rule above does not apply to it, and that mapping stays file-scoped so nothing can reach for it when building a `DialogRequest`. A new HUD means a new controller, not a second shape bolted onto an existing one.
+- **Use SwiftUI’s `.help` on the control itself.** The same string supplies the macOS help tag
+  and accessibility hint. AppKit handles placement, wrapping and dismissal outside the view tree.
+  Set `allowsToolTipsWhenApplicationIsInactive` during setup on nonactivating panels that need
+  help tags. The palette, Notes, dialogs and Camera opt in so hovering works while another app
+  is active. Keep labels short and update them with the action, such as Play or Pause.
+- **Use a HUD for transient feedback.** `VolumeHUDController` shows output volume, output mute and
+  microphone mute in the same box. `RoomHUDController` names the room just entered. Other confirmations
+  use `MessageHUDController`'s pill. Its leading glyph represents the `DialogTone`, so the mapping
+  stays local to the pill. Give a new HUD shape its own controller.
 - **Glass is for floating controls, with dialogs as the deliberate modal exception.** The action capsule, menu circle and `PopoverMenu` use it inside the palette; dialogs apply one system `.glassEffect(.regular)` to their root surface. Dialog buttons stay matte so their roles remain legible. Every HUD keeps the lighter `panelScrim` → `GlassEffectView()` → `clipShape` recipe.
 
 ---
@@ -76,8 +82,8 @@ Add a token rather than a magic number when introducing a new value.
 
 ### Interface Size (`InterfaceMetrics`)
 
-`AppSettings.interfaceSize` scales the palette and the surfaces that float with it: the ⌘K menu, the
-extension list panel, Quick Actions, dialogs and HUDs. The onboarding window uses the expanded
+`AppSettings.interfaceSize` scales the palette and the surfaces that float with it: the ⌘K menu,
+Quick Actions, dialogs and HUDs. The onboarding window uses the expanded
 palette dimensions for the chosen size, limited to the available screen space. Its content uses
 standard metrics, as do Settings, Support, About and Notes.
 
@@ -114,8 +120,7 @@ groups. See "Section headers" below.
 
 `panel 26` · `row 10` · `formField 10` · `card 10` · `codeBlock 14` · `dialog 20` · `dialogSymbol 16` · `menuPanel 16` · `menu 6` · `menuRow 10` · `barControl 8` · `thumbnail 6` · `keyCap 6` · `recorderKeyCap 4`
 
-`formField` dresses the native Snippet, Quicklink, Event and Custom Command editor fields; it does not change settings controls
-or extension forms.
+`formField` dresses the native Snippet, Quicklink, Event and Custom Command editor fields; it does not change settings controls.
 
 Native editor fields keep the same border ink at focus, thickened to 2pt. Single-line text is centred
 by the font's cap height and AppKit's rounded baseline; multiline editors keep their standard top inset.
@@ -166,18 +171,18 @@ round every row to 18 for no reason.
 
 If a pair ever does need closing, **move the gap, not the curve**, but only once you have checked
 what else is anchored to that gap. A radius is shared by surfaces across several features, a
-placement constant is not: `Radius.menuPanel` alone dresses the ⌘K menu, the extensions actions
-panel, the shortcut-recorder callout and the Notes switcher, and `menuRow` is deliberately equal to
+placement constant is not: `Radius.menuPanel` alone dresses the ⌘K menu, the shortcut-recorder
+callout and the Notes switcher, and `menuRow` is deliberately equal to
 `row` so a row pill is one shape everywhere.
 
 ### Size (`Theme.Size`)
 
-`panelWidth 750` · `panelHeight 475` · `headerHeight 36` · `headerPadding 10` · `compactHeight 56` · `bottomBarHeight 52` · `textAreaUnit 44` · `barButtonHeight 28` ·
+`panelWidth 750` · `panelHeight 475` · `headerHeight 36` · `headerPadding 10` · `compactHeight 56` · `widgetRowHeight 64` · `bottomBarHeight 52` · `textAreaUnit 44` · `barButtonHeight 28` ·
 `rowIcon 24` · `resultRowIcon 26` · `keyCap 18` · `recorderKeyCap 16` · `menuButton 36` ·
 `clipboardListWidth 290` ·
 `menuWidth 276` · `clipboardFilterMenuWidth 200` · `fileSearchFilterMenuWidth 200` ·
 `emojiCategoryMenuWidth 220` · `menuIcon 20` ·
-`emojiGridInset 16` ·
+`emojiGridInset 16` · `extensionGridCellMaxHeight 150` ·
 `settingsSidebar 232` · `settingsRowIcon 20` · `settingsRowButton 24` ·
 `dialogCompactWidth 290` ·
 `dialogWidth 420` · `dialogButtonHeight 34` · `dialogSymbol 28` · `dialogSymbolContainer 52` ·
@@ -209,7 +214,7 @@ segment's label once a segmented control has settled.
 ### Typography (`Theme.Typography`)
 
 System text styles only: **no fixed point sizes in views**. Two named exceptions are explicit:
-`searchField` (20pt Regular) and the optical SF Symbol treatment `menuSymbol` (14pt Medium). Use
+`searchFieldNSFont` (20pt Regular) and the optical SF Symbol treatment `menuSymbol` (14pt Medium). Use
 `rowTitle` (`.body`), `sectionHeader` (`.subheadline.medium`),
 `rowTrailing`/`bar`/`menuRow`/`keyCap` etc. as named.
 
@@ -257,10 +262,6 @@ light, and it is the only place a syntax colour is chosen.
 Beyond these, `.secondary`/`.tertiary` foreground styles are fine for SF Symbols (they resolve against
 the environment's appearance). **Selection always beats hover** when a row is both.
 
-An extension's own surfaces live in `ExtensionColors` (`Features/Extensions/UI/`), not here; the
-`ramp` mechanism is shared, the values are the feature's. See the Extensions non-negotiable in
-[`AGENTS.md`](../AGENTS.md).
-
 ---
 
 ## Panel structure
@@ -269,13 +270,35 @@ Source: `Palette/PalettePanel.swift`, `Palette/RootPaletteView.swift`.
 
 - **`PalettePanel`** is a borderless `NSPanel`: `isOpaque = false`, `backgroundColor = .clear`, `.palette` level (one above `.modalPanel`, so other apps' open panels never cover it), `hasShadow`, and an `AnimatedPanel`, so it opens with `.documentWindow`. It hosts SwiftUI via `NSHostingView`. `PaletteWindowController` centers it slightly above screen center (`+8%`) and dismisses it on `windowDidResignKey`.
 - **The results layer fills the whole panel.** The header and bottom bar attach via `.safeAreaInset(edge: .top/.bottom)` as transparent overlays that float _over_ the list. The list underlaps them and dissolves at the edges.
-- **Header** (`headerHeight 36`): a back-chevron _or_ mode glyph, then the plain `TextField` (no border/background). Sub-screens (Clipboard, Calculator History) show the back chevron; the launcher shows a magnifying glass. The search icon aligns horizontally with row content, and the query with the row titles.
+- **Header** (`headerHeight 36`): a back-chevron _or_ mode glyph, then the borderless `PaletteSearchField`. Sub-screens (Clipboard, Calculator History) show the back chevron; the launcher shows a magnifying glass. The search icon aligns horizontally with row content, and the query with the row titles.
 - **Compact bar** (`compactHeight 56`, a full capsule; the expanded panel keeps `panel 26`): the window itself is bare and the shapes are glass. `CompactBar` draws them behind the header row: a native `.regular` glass `Capsule`, then one round button per enabled configured shortcut (zero to four; Clipboard History, Emoji & Symbols, Search Files and Search Quicklinks by default), so the capsule takes whatever width they leave, and the row is narrowed to match. On every summon the capsule starts at full width and pulls back with an undershoot while each button, parked small inside its end, beads out a beat after the last; its glyph blurs in once the glass has formed. The compact bar lays `panelScrim` (thinned by Transparency) over its glass through a mask of the same animated shapes, so it matches the expanded panel's surface; the selected button stays out of the mask, so its tint reads undimmed. Keyboard selection tints the existing glass circle and uses a white monochrome glyph; the system material draws the face and contour together, without an overlaid fill or stroke. Activation runs its command synchronously with animations disabled, so no shortcut shapes animate beneath the expanded panel. Leaving fades the bar whole; it parks again after the window has gone. The glass shapes share one `GlassEffectContainer`, and `Theme.CompactBarMotion` holds every value. With **Show animations** off the bar lands at rest: `motionScope()` strips its springs, and the park wait runs through `Motion.duration(_:)`. The glyphs sit above the container, never inside it, where a morph would smear them, and the header row sits outside it, because a container paints its merged glass over any loose content within. The window keeps its native shadow in both modes so the glass shapes remain distinct against light backgrounds. That shadow follows the window's alpha, and on macOS 26 the glass casts a soft shadow of its own, reaching about 44 points below the bar; left alone, the window would trace it as a hairline ring and, where the window's edge cuts it off, a pale rectangle. So while `Theme.glassCastsShadow` holds, the container is masked to the same animated shapes as the scrim, leaving the window's shadow only the capsule and its buttons to trace, and the bar calls `invalidateShadow()` once its springs settle, because the window cuts its shadow from the shapes it first drew, before the buttons beaded out. Otherwise the container stays unmasked: any mask, even one filling its frame, also clips the contour glass draws past its shape, flattening the bar's ends.
-- **Compact keyboard entry:** pressing `↓` in the collapsed launcher expands the results and selects the first row without replacing or defocusing the shared search field.
-- **Bottom bar** (`bottomBarHeight 52`): a menu circle on the left, the action group on the right, both floating glass, no bar background. The action group is one glass `Capsule` holding the primary-action pill (label + `↵`) and the Actions toggle (`⌘K`). `UpdatePill` sits beside the menu circle while an update is in hand: a `menuButton`-tall capsule of natively tinted glass, `progress` until the update is ready, then `success`, or `destructive` on failure. An extension toast covers both. In the compact bar, which has no footer, the same pill ends the header row. See [features/updates.md](features/updates.md).
+- **Compact widgets** use the expanded panel’s rounded glass and the same `LauncherList`. At standard size, Search takes 56 pt, the row takes 64 pt and its two 8 pt insets bring the height to 136 pt. The two outer bottom corners follow the panel radius minus the inset (18 pt). Other corners keep the row radius. Only the shortcut bar uses the transparent glass margin.
+- **Compact keyboard entry** keeps focus in the shared search field. Press `↑` to select a widget and `↓` to expand onto the first result.
+- **Bottom bar** (`bottomBarHeight 52`): a menu circle on the left, the action group on the right, both floating glass, no bar background. The action group is one glass `Capsule` holding the primary-action pill (label + `↵`) and the Actions toggle (`⌘K`). `UpdatePill` sits beside the menu circle while an update is in hand: a `menuButton`-tall capsule of natively tinted glass, `progress` until the update is ready, then `success`, or `destructive` on failure. In the compact bar, which has no footer, the same pill ends the header row. See [features/updates.md](features/updates.md).
 - **`BarButton`** is the shared bar control: bare label at rest, a `rowHover` capsule on hover, `barButtonHeight 28`. Set `isSelected` and it fills with `selection` instead, which beats hover; the Notes formatting bar lights its buttons this way. Set `isCompact` for `sm` padding instead of `md`: around a 16-point glyph frame that makes a 28-point square. It carries the footer's two buttons and the clipboard header's type filter, so those hover identically. Hover state lives inside it, so sweeping one never re-renders the palette body.
 
 ---
+
+## Extension documents and list previews
+
+Lists with a preview use the same `clipboardListWidth` as Quicklinks and Snippets. The subtitle
+sits under the title. The preview takes the remaining width. When the preview would be narrower
+than `extensionPreviewPaneMinimumWidth`, it moves below the list.
+
+Detail shows the document and metadata in separate scrolling panes when both fit. Back restores
+the document position. In narrow panes, **Information** follows the document and can be collapsed.
+Metadata without a document uses the full width.
+
+Extension Markdown shares Chat's syntax colours and native equation layout. A complete document
+also recognizes underlined headings, indented code and link definitions. Simple Mermaid chains
+like `graph LR; A[Build] --> B[Test]` render inside the code card. Copy Code always copies the source.
+Other diagrams stay in the card as text.
+
+Use `![Status](status.png?width=16&height=16)` for an inline badge. Small pictures up to 160 × 32
+points can share a line with text. A picture on its own line uses a separate block. The optional
+`tint` uses an extension colour name or a URL-encoded hex colour. A standalone `<img>` with quoted
+`src`, `alt`, `width` and `height` attributes follows the same asset and HTTPS permission checks.
+Block images respect Reduce Motion. Inline badges use a still frame.
 
 ## Notes panel
 
@@ -338,14 +361,11 @@ around a `noteGlyph` frame, so the capsule is 36 points wide collapsed and 397 e
 gives way from 524 points down. Collapsing and expanding grows the buttons out of the round button on
 `MenuMotion.chevronAnimation`, wrapped in an explicit `withAnimation` in the coordinator because the
 chord changes that state outside any view's transaction, and skips the animation under Reduce Motion. The band takes only the width it is offered, so the bar can never widen the note; past that,
-only the capsule's leading end clips. Lit buttons
-use `BarButton.isSelected`; hovering shows a `Tooltip` with the name and shortcut, because an AppKit
-tooltip does not appear while the app is inactive behind this non-activating panel. The glass is a
-`background`, never a wrapper, and nothing clips the row, because either one swallows that tooltip. The
-round button aligns its tooltip trailing and the heading button leading, so neither runs past the
-window edge. The heading menu is a borderless child window like the switcher, `noteHeadingMenu` in
-size, hung off the heading button's own reported frame and `xs` above it, drawn with
-`PopoverMenuRow`'s metrics on `menuPanel` glass.
+only the capsule's leading end clips. Lit buttons use `BarButton.isSelected`. Hovering shows the name
+and shortcut in a native help tag. The heading button suppresses its help while the menu is open.
+The heading menu is a borderless child window like the switcher, `noteHeadingMenu` in size, hung
+`xs` above the heading button's reported frame and drawn with `PopoverMenuRow`'s metrics on
+`menuPanel` glass.
 
 The switcher is its own glass panel over the editor, sized to its list up to a 240-point ceiling and
 never resizing the note window. Its plain search field and
@@ -360,7 +380,7 @@ title. Its hover buttons are hidden from accessibility so those actions are anno
 
 ## AI Chat window
 
-Source: `Features/AI/UI/AIChatSplitViewController.swift`, `AIChatDetailView.swift`.
+Source: `Features/AI/Chat/UI/AIChatSplitViewController.swift`, `AIChatDetailView.swift`.
 
 AI Chat is a titled window built the way Settings is, not a palette sibling like Notes: a real
 `NSSplitViewController` whose sidebar item takes the system sidebar material, a unified toolbar with
@@ -431,14 +451,14 @@ Source: `DesignSystem/IconTile.swift`, `DesignSystem/IconTint.swift`, `Theme.Ico
 first icons, previewed with this guide, are in the **Tinycast Icon Pack** artifact
 (https://claude.ai/artifact/9jWyGYLNGDFPQHiNb3s3KB); the code, not the artifact, is the full list.
 
-Every launcher entry drawn from a symbol is an `IconTile`: a white SF Symbol on its tint's gradient,
-the way System Settings draws its sidebar. The Settings sidebar uses the same tile.
+The main launcher list, Settings and widgets use `IconTile` for styled symbol icons. Dedicated
+feature lists use the same plain symbols as Clipboard History.
 
 - **Tile.** The app icon's own outline (`IconCache.appIconCornerRatio`, a continuous corner at 26% of
   the side, measured off the system's icons), with a top-to-bottom gradient and a faint white edge
   light along the top. No shadow, border or glass. It fills its frame; in a row of apps it takes
   `extent: IconCache.appIconBody`, an app icon's 824-of-1024 body, so the two are the same size. The
-  plain symbol tile `IconCache` still draws (clipboard content, fallbacks) uses the same outline and body.
+  plain symbol tile drawn by `IconCache` uses the same outline and body.
 - **Glyph.** Semibold, `.rounded` design, white, one tone. The `.fill` variant whenever one exists,
   scaled so its longer side is 60% of the tile. The tile pins `.light`, so a glyph that swaps in Dark
   (`face.smiling.inverse`) keeps one look.
@@ -460,11 +480,13 @@ the way System Settings draws its sidebar. The Settings sidebar uses the same ti
   switches are exhaustive, so a new case fails the build until it has both.
 - **User-made entries** keep the symbol the user picked and take their feature tab's tint:
   `SettingsTab.quicklinks.tint` for a quicklink, `.windowManagement` for window commands, layouts and
-  rooms, `.extensions` for an extension's icon override. There is no colour to choose. Each feature's
-  own list (Quicklinks, Custom Commands, Snippets, Rooms, Calculator History, chat history) draws the
-  same tile. `AppEntry.iconSource` turns either kind into `EntryIcon.tile`.
-- **Not in the pack.** Clipboard rows keep the plain tile, since their glyph names the content's type.
-  Menus, icon pickers, dialogs, HUDs, the compact bar and menu-bar items draw the symbol with no tile.
+  rooms. There is no colour to choose.
+  `AppEntry.iconSource` turns either kind into `EntryIcon.tile` for the launcher.
+- **Feature lists.** Chat History, Calculator History, Quicklinks, Custom Commands, Snippets and
+  Switch Room use `ResultRowSymbol`. It draws the same plain `IconCache.symbolIcon` as Clipboard
+  History and preserves the symbol chosen for each item. Inline argument icons match the list
+  they belong to. Menus, icon pickers, dialogs, HUDs, the compact bar and menu-bar items draw
+  the symbol with no tile.
 - **Settings list rows** draw a tile through `SettingsSymbolTile`: `.row` at an app icon's body size
   so it matches the app icons in other lists, `.feature` at a feature switch's size for a row with a
   subtitle. A Settings list of user-made items, window commands or quick actions draws the same
@@ -495,7 +517,7 @@ All lists share one row grammar so launcher and clipboard look identical:
 
 - `HStack(spacing: lg)`: leading 26pt icon/thumbnail, title (`.body`, `lineLimit(1)`), optional trailing keycaps/kind label, `Spacer`. Insets: `.horizontal md`, `.vertical sm`.
 - **The palette result slot is always `Theme.Size.resultRowIcon`, whatever fills it.** A glyph smaller than an app icon (the uninstall list's 16pt checkbox) is centred _inside_ that 26pt slot rather than sizing the slot to itself. Every list then starts its title at the same x, so switching palette modes doesn't jog the column sideways. The slot doubles as the hit target. A Settings list keeps its own 25pt `SettingsListMetrics.iconSize`, whose icon body matches a sidebar tile.
-- Clipboard thumbnails use `IconCache.appIconExtent` within that slot. A symbol entry draws its [icon pack](#icon-pack) tile at an app icon's body size.
+- Clipboard thumbnails use `IconCache.appIconExtent` within that slot. Both plain and styled [symbol tiles](#icon-pack) draw at an app icon's body size.
 - Background is a `RoundedRectangle(row, .continuous)` filled by `fill`: **selection → hover → clear**, in that precedence. This `fill` computed property is copy-identical across `AppRow`, `ClipboardRow` and `UninstallRow`; keep them in sync. The launcher's lead cards don't restate it: `.leadCard(selected:)` (`Features/Launcher/UI/LeadCard.swift`) owns their fill and hover, so a card can't answer a selection differently from its siblings.
 - **Hover state lives on the row**, not the list, so a mouse sweep repaints only the rows entering/leaving (a list-level hover rebuilds every row per move; don't do that).
 - **Hover is armed by pointer movement, not by the pointer's position** (`armedHover`, `Palette/HoverArming.swift`). A palette shown under a resting pointer lights nothing, and keys or a scroll drop the highlight until the pointer moves clear of the slop radius around where it stood; a row must never light up because it _slid under_ a still pointer. Two measured facts the rule rests on: SwiftUI fires hover phases for rows arriving under a stationary pointer, but **not** for a lit row that merely shifts, so `PaletteState.hoverDisarmToken` clears what is already lit; and a wheel gesture ends with a mouse-moved event carrying no displacement, so _event type is not evidence the pointer moved_. `PaletteNavigationTests` pins both halves.
@@ -527,11 +549,11 @@ Glass is normally for floating controls. The dialog root is the one modal-surfac
 
 - `View.frosted(in:)` = `glassEffect(.regular.interactive(), in:)`: regular, interactive glass, so it follows the system Liquid Glass (clear ↔ tinted) setting; `.clear` ignores that setting. Used on the action-group capsule and the menu circle. Dialogs intentionally use untinted, non-interactive `.glassEffect(.regular)` on their root instead; HUDs retain the panel recipe (see "Dialogs & HUD"). Retune it in `frosted(in:)`, not per call site.
 - **Menus are in-window overlays, not system popovers.** `.contextMenu`/`NSMenu` stall clicks for seconds inside a `LazyVStack` and spill outside the panel. Use `PopoverMenu` anchored to a corner via `.overlay`, inset `menuInset` (8pt) so its own corner isn't clipped by the panel's. A menu hung off a control instead of a corner (the clipboard type filter, `.topTrailing`) insets by that control's own metrics so their edges line up.
-- **A menu's `width` is fixed, never intrinsic**, so it can't jitter as its rows change. Every header menu states its own at its `RootPaletteView.menuContent` case: `menuWidth 276`, or a token of its own where that reads too wide (`clipboardFilterMenuWidth`, `fileSearchFilterMenuWidth`, `emojiCategoryMenuWidth`); so retuning one never moves another. Native footer menus add 30pt without changing those header widths; extension Actions owns its nearby 310pt width inside the feature.
-- **`PopoverMenu`** uses `glassEffect(.regular)` with `menuPanel 16` corners and **no hand-tuned shadow**: Tahoe glass carries its own elevation; adding a drop shadow reads heavy and non-native. It clips itself to that shape, as do the extension menus, so the system shadow of the `MenuPanel` that hosts it traces the glass, the same as the palette's root clip. A footer menu raises only its attached bottom corner to the controls' 18-point radius, so the two silhouettes meet exactly.
+- **A menu's `width` is fixed, never intrinsic**, so it can't jitter as its rows change. Every header menu states its own at its `RootPaletteView.menuContent` case: `menuWidth 276`, or a token of its own where that reads too wide (`clipboardFilterMenuWidth`, `fileSearchFilterMenuWidth`, `emojiCategoryMenuWidth`); so retuning one never moves another. Native footer menus add 30pt without changing those header widths.
+- **`PopoverMenu`** uses `glassEffect(.regular)` with `menuPanel 16` corners and **no hand-tuned shadow**: Tahoe glass carries its own elevation; adding a drop shadow reads heavy and non-native. It clips itself to that shape, so the system shadow of the `MenuPanel` that hosts it traces the glass, the same as the palette's root clip. A footer menu raises only its attached bottom corner to the controls' 18-point radius, so the two silhouettes meet exactly.
 - Its native search field is a row-height sibling of the scroller, above header menus or below footer menus. It uses an 18pt horizontal inset to align with the visible row glyphs. The top field stays vertically symmetric; the bottom field keeps its 1pt optical lift. Menus omit the adjacent edge dissolve and centre **No Results** in one row when their filtered rows are empty. The 8pt resting list inset belongs to the scroll content, so rows can reach the surface edges without shifting their initial position; hover fills keep the dedicated `menuRow 10` corner.
 - `PopoverMenuRow`: leading glyph, label, trailing shortcut glyph and `menuHover` fill on hover. Menus open and close with AppKit's native `.documentWindow` animation, through `AnimatedPanel`.
-- The glyph is a `PopoverMenuIcon`: `.symbol` (SF Symbol, `monochrome`, `menuSymbol`, or **red** when `isDestructive`) `.file` (a real app icon via `IconCache`, used by the paste rows to show the paste target) or `.thumbnail` (a picture's own preview, cropped to the slot, used by the chat's staged-file rows). `PopoverMenuItem` keeps a `systemImage:` convenience init, so symbol rows read exactly as before.
+- The glyph is a `PopoverMenuIcon`: `.symbol` (SF Symbol, `monochrome`, `menuSymbol`, or **red** when `isDestructive`) `.file` (a real app icon via `IconCache`, used by the paste rows to show the paste target), `.image` (a picture file drawn as the icon, such as an extension's) or `.thumbnail` (a picture's own preview, cropped to the slot, used by the chat's staged-file rows). `PopoverMenuItem` keeps a `systemImage:` convenience init, so symbol rows read exactly as before.
 - **Every glyph kind shares one square `menuIcon` (20) slot**, which pins one row height. A native SF Symbol uses the dedicated 14pt Medium `menuSymbol` font; file and brand icons keep their own artwork sizing inside the same slot, and a thumbnail fills it.
 - Menu rows use the `md` icon→label gap; the fixed slot adds the remaining optical slack.
 - **A menu's rows are a `LazyVStack`**, so opening one builds only the rows in view: the model menu runs to hundreds, and laying all of them out took seconds. The viewport's height is worked out from the row count, never measured, so nothing needs the rest. The rows hold no AppKit control, which is what keeps a lazy stack safe here (see Settings lists below).
@@ -542,14 +564,13 @@ Glass is normally for floating controls. The dialog root is the one modal-surfac
 
 Source: `Windows/Dialog/`, `Windows/HUD/`.
 
-Tinycast owns its dialogs; `NSAlert` is never used. `DialogController` is owned by `AppCore` (the
-sole owner rule) and is the only presenter outside Settings, so every confirmation looks and behaves
-alike.
+`AppCore` owns the single `DialogController` that presents dialogs outside Settings. Settings panes
+use SwiftUI's `confirmationDialog` or `alert` as sheets. Tinycast never uses `NSAlert`.
 
 - **Three independent axes.** The **icon** says _what_, the **tone** says _how serious_, the **button
   role** says _what happens if you click_. None of them derives another; that separation is the
   whole point of the design, and collapsing any two of them back together is a regression.
-- **Icon.** `DialogRequest.symbol` is required and is always the subject's own glyph: a system
+- **Icon.** `DialogRequest.symbol` is the subject's own glyph when present. A system
   command passes its `SystemAction.sfSymbol`, so the Restart dialog shows `arrow.clockwise` and
   Empty Trash shows `trash.slash`, the same glyph as the launcher row the user just activated.
   Custom commands use `terminal`, the backup flows `square.and.arrow.up` / `.down`. Symbols render
@@ -565,7 +586,7 @@ alike.
   which the action-derived icon now owns.
   `MessageHUDController.show(message:tone:)` (the pill; see below) takes the same `DialogTone` for its
   status dot, so the pill and the dialogs speak one tint vocabulary even though they render it
-  differently. `AppCore` derives a system action's tone from `SystemActionFeedback.isNoOp`, so
+  differently. `SystemActionCoordinator` uses the `isNoOp` flag in `SystemActionFeedback.message`, so
   "Trash Emptied" reads `.success` and "Trash Is Already Empty" reads `.neutral`, rather than every
   pill defaulting to the same green dot regardless of whether anything happened.
 - **Button role.** `DialogAction.Role` colors the label: a default `.standard` action uses
@@ -595,11 +616,12 @@ alike.
   callout face; semantic roles change colour, never weight. `dialogButtonHeight 34` is shared by the
   actions and dialog text fields. The fields use the non-pill `row 10` radius.
 - **Keys.** `DialogPanel.sendEvent` intercepts Esc and ↵ directly instead of relying on SwiftUI
-  `onKeyPress`, so the keys work without anything inside the dialog holding focus. Buttons don't
-  print a key cap; after `tooltipDelay` of deliberate hover, `.tooltip(keyCaps:)` fades in the shared
-  `Tooltip` tile holding one outlined `KeyCapChip` per key the panel actually handles (`↵`, `esc`,
-  or `⌘` `↵`). Only those keys are ever advertised, so a shown cap cannot drift from dialog behavior.
-  **↵ runs the dialog's primary action; Escape cancels**, on every dialog including destructive ones.
+  `onKeyPress`, so the keys work without anything inside the dialog holding focus. Each button’s
+  native help tag shows the shortcut the panel handles for it
+  (`↵`, `esc` or `⌘↵`). Actions without a shortcut have no help tag.
+  **↵ runs the default action and Escape cancels.** Extension confirmations default to Cancel.
+  In Open With, ↑/↓ select a compatible app for the file. The default app remains marked as
+  the selection moves. Escape keeps the extension's query and selected row.
   Arrow keys walk the volume slider along the same 5% grid the volume commands use (`DialogPanel`
   reports `.increment` / `.decrement` and `DialogController` applies `VolumeLevel.stepped`, so the
   panel never learns what a volume step is); click-away resolves as a dismissal. A snippet's
@@ -607,13 +629,15 @@ alike.
   and ↑/↓ move the focused options list's choice. ↵ that commits an input method's marked text never
   confirms, and a multi-line accessory takes ↵ as a line break, so its dialog confirms on ⌘↵ and its
   default button advertises that instead.
-- **Async, not modal.** Presentation is `async` (`withCheckedContinuation`), so there is no nested run
-  loop. A held hotkey can't stack dialogs: while one is up, a second request resolves immediately as a
-  dismissal, which is why the old `isConfirmingCommand` re-entrancy flag is gone.
+- **Presentation.** One dialog can be open at a time. Built-in callers await their choice. Extension
+  confirmations report a typed failure if the presenter is busy and dismiss when their session stops.
+  During device sign-in, Return opens the verification page. The movable dialog keeps the user
+  code visible while the browser has focus. Escape cancels polling. The dialog closes when sign-in
+  ends or the worker exits.
 - **Entrance and exit.** `DialogPanel` is an `AnimatedPanel` on `.documentWindow`, so a dialog opens
   and closes with the same native bounce as Settings and the launcher. AppKit scales the whole window,
   shadow included; a SwiftUI scale of the content inside the full-size shadow produced a transient rim.
-  The continuation resumes **before** `orderOut`, so confirming Restart is never held up by animation.
+  The controller orders the panel out before delivering the choice.
   Other borderless surfaces retain the shared `Duration.enter` / `Duration.exit` timings and
   `PanelTransition` behavior.
 - **Non-activating**, like the palette: the dialog takes key focus for its own keys without pulling app
@@ -622,35 +646,26 @@ alike.
 - **`VolumeSlider`** uses SwiftUI's native `Slider`, paired with a monospaced-digit percentage in the
   same `volumeReadout 38` slot the HUD uses, so the row does not resize between `0%` and `100%`.
   Pointer interaction stays native; the arrows still walk the 5% grid through `DialogPanel`.
-- **`VolumeHUDController`'s box** is the readout for the volume/mute commands, since macOS only
-  draws its own HUD for real media keys and a CoreAudio change would otherwise be silent. It exists
-  because a level needs an actual bar and number, not a one-line message: speaker glyph
-  (`dialogIcon 32`, neutral `Color.primary`; a level isn't a success/warning statement), the bar, then
-  the level as monospaced text beside it, in a fixed `volumeReadout 38` slot so the track can't resize
-  as the number runs 0% → 100%, the same trick `VolumeSlider` uses, since the two now read as one
-  control in two places. That slot is measured, not guessed: 38 is the widest string it ever holds
-  ("Muted", 36pt in `rowTrailing`) plus a hair, because every point of slack is subtracted straight off
-  the track. Fixed `hudWidth 200 × hudHeight 100`, with **asymmetric padding** (`xxl` 20 vertical,
-  `xl` 12 horizontal), since 20pt of side padding costs a fifth of a 200pt box where the same token on
-  a 420pt dialog costs a twentieth, and the bar is the content here.
-  Muted prints `Muted`, not `0%`: the bar is already empty, so a
-  number would either contradict it or hide the level the user comes back to. Auto-dismisses after
-  `Duration.volumeHUD` (1.6s); a repeat command updates the shared `VolumeState` and calls
-  `HUDPresenter.extend()`, so the bar slides to its new value in place instead of replaying the
-  entrance.
+- **`VolumeHUDController`** shows speaker and microphone feedback in one panel. At the default
+  interface size the panel measures 200 × 100 points with 20 points of vertical padding and
+  12 points on each side. Both use a 32-point symbol. Output volume shows a speaker above a
+  level bar. The fixed `volumeReadout` slot matches `VolumeSlider` and keeps the track steady
+  as the percentage changes. Output mute empties the bar and displays `Muted`.
+  Microphone mute uses a red slashed mic above `Microphone Muted`. Unmuting shows a plain
+  mic above `Microphone Unmuted`. A repeat updates `VolumeHUDState` in place and calls
+  `HUDPresenter.extend()` to restart the 1.6-second dismissal timer.
 - **`MessageHUDController`'s pill** is every _other_ transient
   confirmation: Custom Commands and Snippets confirming a run, and every system action whose effect
   is invisible (`Trash Emptied`, `Hidden Files Shown`, `Bluetooth Off`). One capsule shape, sized to
   its message (`hudMaxWidth 420` ceiling), clipped to a `Capsule()`, with a plain glyph leading the
   message: `checkmark` green for `.success`, `exclamationmark` red for `.danger`,
   `info` secondary for `.neutral`. The glyph's tone also lights the glass: a faint radial glow from
-  behind it and a hairline rim that fades across the message, the same treatment an extension toast
-  restates in its own feature. **Here the glyph is the tone**: the
+  behind it and a hairline rim that fades across the message. **Here the glyph is the tone**: the
   one place that's true, because the message pill has no subject to name the way a dialog does; the
   message already says what happened ("Trash Emptied"), so the icon only has to say how it went. The mapping is
   `fileprivate` in `MessageHUDView.swift` precisely so nobody can reach for it when building a
-  `DialogRequest`, where the icon rule is the opposite. It leads, as an extension toast's does, so the
-  outcome lands at a glance before the sentence is read. Auto-dismisses after
+  `DialogRequest`, where the icon rule is the opposite. It leads, so the outcome lands at a glance
+  before the sentence is read. Auto-dismisses after
   `Duration.messageHUD` (2.4s), longer than the volume box, since a sentence needs reading time and a
   level only needs a glance; and a repeat call replaces rather than stacks.
 - **The same pill reports work still running**, through `showProgress(message:onCancel:)`: a Quick Action set to
@@ -665,10 +680,19 @@ alike.
   dwell, so it is shown with `dwells: false` and stays up until something replaces it or
   `HUDPresenter.dismiss()` runs; the caller owns that, and `QuickActionCoordinator.produce` pairs the
   two with a `defer` so a throw or a cancellation cannot strand it.
+- **Extension toasts** use the same pill. The owning command can update progress to a success or
+  failure and add a labeled action, then wait for it separately. A press closes the toast and is
+  remembered if the command starts waiting afterward. Replacing the toast or changing its action ends
+  an active wait. Closing a command or losing its worker dismisses its toast.
+  `AppCore` presents them through `ExtensionHostCallRunner`.
+  A menu action can finish reporting after its menu closes. A result without a button stays visible
+  for its normal dwell when a no-view command or a menu action finishes.
+  A result with a button stays for six seconds to give the user time to act.
+  Tinycast posts an accessibility announcement when the toast content changes.
 - **`RoomHUDController`'s pill** shows through the message pill's presenter, so it takes the same
   capsule, anchor and dwell, and either pill replaces the other. It leads with the room's door glyph
   in `Color.primary`, then its name and up to six app icons at `menuIcon` size. It names a subject
-  rather than a tone, so it has no glow or rim. It lives in `Features/WindowManagement/UI/`; see [window-rooms.md](features/window-rooms.md#the-current-room).
+  rather than a tone, so it has no glow or rim. It lives in `Features/WindowManagement/Rooms/UI/`; see [window-rooms.md](features/window-rooms.md#the-current-room).
 - **`HUDPresenter`** is what keeps those controllers from duplicating each other: one panel at a
   time, replace rather than stack, fade in, sit out its dwell, fade away, centred horizontally on
   a screen. The HUDs differ only in their content, their anchor (`edgeInset(hudEdgeOffset 48)` for
@@ -791,7 +815,6 @@ system-drawn and a pane reads exactly as macOS System Settings does.
 - **A secret is a `RevealableSecureField`, never a bare `SecureField`.** One eye, one place, so an API
   key, a header value and a passphrase all offer the same way to check a pasted value before saving.
   It re-hides on its own once the field is cleared, and its eye is disabled while it is empty.
-  A password field an extension declares, in a form or a preference, is left as it was.
 - **A `TextEditor` ignores `.disabled(_:)` on macOS**: its own and an ancestor's alike. The backing
   `NSTextView` keeps its caret, its keyboard and its selection, so a "disabled" prompt box still takes
   typing and still gives up its text to ⌘A ⌘C. Swap the editor for a `Text` when it must be read-only,
@@ -803,8 +826,7 @@ system-drawn and a pane reads exactly as macOS System Settings does.
 - **A pane scans as section → setting → control, so its words are rationed.** A subtitle is a short
   phrase, and only where the title leaves out a consequence or a limit ("Shortcuts still work when
   hidden."); a footer carries a caveat, such as privacy or cost, never a restatement of its header. A
-  fact every list would repeat lives once, in a tooltip: `launcherVisibilityHelp()` on each launcher
-  checkbox.
+  launcher item’s visibility checkbox uses the native **Show in search** help tag on hover.
 - **Settings is one SwiftUI `NavigationSplitView`** (`SettingsRootView`), hosted with
   `sceneBridgingOptions = [.toolbars, .title]` so its toolbar, title and search field reach the AppKit
   window. It was an `NSSplitViewController`; in that sidebar every search bar drew a hard scroll edge
@@ -829,7 +851,7 @@ system-drawn and a pane reads exactly as macOS System Settings does.
   **`SettingsTabIcon`** (the sidebar tile reused by feature switches),
   **`SettingsFeatureToggleLabel`** (the icon, title and subtitle of a feature's master switch),
   **`FeatureSwitchSection`** (a feature's master switch plus its launcher-visibility companion),
-  **`SettingsFilterField`** (the filter row above a long list), **`launcherVisibilityHelp()`**, and the
+  **`SettingsFilterField`** (the filter row above a long list), and the
   Settings editor header, fields and surface. `ModalActionButtonStyle.swift` keeps every borderless surface's actions on one
   implementation: dialogs, Settings editors, the camera footers and the Quick Action panel.
 - **A Settings editor borrows the dialog language, not its job.** `SettingsEditorPresenter` hosts the
@@ -845,8 +867,7 @@ system-drawn and a pane reads exactly as macOS System Settings does.
   presenting binding remains the dismissal source of truth, while launcher handoffs are consumed into
   pane-local state so opening an editor does not repaint the split view. A list that can keep growing
   scrolls at a stated row count instead (Custom Commands caps its arguments at `visibleArgumentRows`),
-  so a panel's height stays a property of the editor, not of what has been typed into it. Extension
-  editor visuals stay inside `Features/Extensions/`; the shared presenter treats them as opaque content.
+  so a panel's height stays a property of the editor, not of what has been typed into it.
 - **The sidebar searches every pane _and_ its rows.** `.searchable(placement: .sidebar)` sits above the list and
   swaps it for a flat, ranked result list; each result carries the pane's `systemImage`, the row's
   title and a `Pane › Section` breadcrumb, and arrowing through them moves the pane, as System
@@ -980,12 +1001,9 @@ The calculator's inline `CalculatorCard` reuses this card language (`cardFill` +
 
 ## The palette search field
 
-Its placeholder is drawn by Tinycast, not by the field's `prompt`: an `NSTextField` renders a prompt
-through either its cell or its (one point taller) field editor, so a real prompt steps vertically when
-focus moves. Don't reintroduce `prompt:` on that field. Drawing it costs one thing the real prompt
-gets free: it must be gated on `PaletteState.isComposing` as well as an empty query, or it sits under
-an IME's marked text. See
-[features/palette.md](features/palette.md#the-placeholder-is-tinycasts-not-the-fields).
+`PaletteSearchField` centres one line of editable text in the header. The native field and
+SwiftUI prompt share the search font. Show the prompt only for an empty query outside composition.
+See [Search field layout](features/palette.md#search-field-layout).
 
 ## Rules for agents working on the UI
 

@@ -96,7 +96,6 @@ struct NoteFormattingBar: View {
                 .zIndex(1)
         }
         .padding(Theme.Spacing.xs)
-        // Behind the buttons, not around them: glass clips content, tooltips draw outside it.
         .background { Capsule().fill(Color.clear).frosted(in: Capsule()) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Formatting")
@@ -112,7 +111,10 @@ struct NoteFormattingBar: View {
                 .focusable(false)
                 .accessibilityLabel(control.title)
                 .accessibilityAddTraits(lit ? .isSelected : [])
-                .tooltip(control.shortcut.isEmpty ? control.title : "\(control.title)  \(control.shortcut)")
+                .help(
+                    Text(
+                        verbatim: control.shortcut.isEmpty
+                            ? control.title : "\(control.title)  \(control.shortcut)"))
             }
         }
     }
@@ -130,7 +132,7 @@ private struct NoteFormattingToggle: View {
         .accessibilityLabel("Formatting")
         .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
         // Against the window's trailing edge, so a centred label would run off it.
-        .tooltip(String(localized: "Formatting  ⌥⌘T"), alignment: .trailing)
+        .help("Formatting  ⌥⌘T")
     }
 }
 
@@ -175,7 +177,7 @@ private struct NoteHeadingButton: View {
         .accessibilityValue(accessibilityValue)
         .accessibilityAddTraits(isHeading ? .isSelected : [])
         // The leading end of an expanded capsule, which a narrow note pushes against the edge.
-        .tooltip(isOpen ? nil : String(localized: "Heading"), alignment: .leading)
+        .help(isOpen ? "" : String(localized: "Heading"))
     }
 
     private var accessibilityValue: String {

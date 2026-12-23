@@ -8,31 +8,57 @@ in `Features/Settings/` (`Model/`, `Service/`, `SettingsFileSchema.swift`), the 
 
 ## Invariants
 
-- **`UserDefaults` is the store; the file is a mirror.** Every value keeps its `AppSettingsKey` and its
-  `didSet`, and the file reads and writes through the same properties. Turning the file on or off,
-  deleting it, or updating the app never loses a setting, so there is nothing to migrate.
+- **`UserDefaults` owns the settings.** The mirror reads and writes the same properties
+  as the app. Turning the mirror off or deleting it keeps all current preferences intact.
 - **Off by default, and only the pane turns it on.** `settingsFileEnabled` has no key in the file and is
   excluded from backups: a file or an import must never switch on something that reads a file.
-- **A capability grant never has a key.** Snippets, Extensions, Calendar access, Auto Join, Camera
-  Preview, Quick Actions, MCP and clipboard text recognition are switched on only in the app, which
-  asks first. `SettingsFileTests` checks those paths stay absent.
-- **Removing a key ships a migration that strips it.** The import reports a key it no longer knows on
-  every launch, until a change made in the app rewrites the file. See [migrations.md](../migrations.md).
+- **A capability grant never has a key.** Snippets, Calendar access, Auto Join, Camera Preview,
+  Quick Actions, extensions, MCP and clipboard text recognition can only be enabled in the app.
+  `SettingsFileTests` checks those paths stay absent.
 - **`SettingsFileSchema`'s switch is exhaustive.** A new `SettingsFileKey` case fails to build until it
   is bound to a property.
 - **A bad edit never costs a setting.** A key the file leaves out keeps its value; a value Tinycast
   can't use keeps the current one and is reported; an unknown key is reported and ignored; invalid JSON
   applies nothing. An invalid record in a list is skipped and reported, and the rest still apply. A
   record's field left out or of the wrong type keeps its value, and `null` clears it.
-- **Applying the file never writes it.** Only a change made in the app rewrites the file, so hand
-  formatting stays until then.
+- **Imports preserve hand formatting.** Tinycast reads the file without rewriting it.
 - **Content and machine state never enter it.** Notes, snippets, custom commands, quicklinks, MCP
   servers and AI connections stay where they are (the file can say which folder notes and snippets
-  live in, never what is in them), as do the palette's position, the extension toolchain,
-  the shortcuts and aliases of content, extensions and Apple Shortcuts, and what a room learns by
-  being entered.
+  live in, never what is in them), as do the palette's position, the shortcuts and aliases of
+  content and Apple Shortcuts, and what a room learns by being entered.
 
 ## Layout
+
+`appearance.showWidgetsInCompactMode` defaults to `false`. Set it to `true` to show the
+configured row below Search in Compact mode. The shortcut list stays saved.
+
+`appearance.widgets` holds the [launcher widget row](widgets.md). The example places Agenda
+between Weather and World Clocks. A valid object includes all four fields. Cards have unique
+identifiers and widths in twelfths. Use an empty array to clear the row or set `hidden` to keep
+the placement. One to twelve distinct time zone identifiers are required. Choose the weather
+city locally in Settings.
+
+```json
+{
+  "cards": [
+    { "id": "weather", "span": 3 },
+    { "id": "agenda", "span": 6 },
+    { "id": "worldClocks", "span": 3 }
+  ],
+  "hidden": false,
+  "hideTitles": false,
+  "zones": ["Europe/London", "Asia/Tokyo", "America/New_York"]
+}
+```
+
+The other identifiers are `flightTracker`, `notes`, `aiUsage`, `chatSessions`, `nowPlaying`, `network`, `memory` and
+`cpu`. Tinycast Dev also accepts `extension-command:<extension-id>/<command-name>` for a view
+command that offers a widget. For example, use `extension-command:hello/browse-tasks` for
+[Hello’s sample list](widgets.md#extension-lists-in-tinycast-dev). The layout cannot enable
+Extensions. Invalid or incomplete arrangements leave the existing layout intact.
+
+`appearance.widgetFlight` holds a flight number such as `"BA282"`. Use `null` to clear it.
+The number stays out of backups and iCloud Sync. Only a visible Flight Tracker requests data.
 
 `appearance.compactBarCommands` is an ordered array of zero to four unique command identifiers.
 For example, `["command:clipboard-history", "command:search-emoji", "command:ai-chat"]` shows
@@ -92,8 +118,8 @@ pane record waiting for its app to be installed is kept in `launcherWaitingRecor
 never drops another Mac's apps from the next render.
 
 A side effect of a setting runs from an `AppCore` `track` sink, never from a pane's `.onChange`: the file
-can change a setting while no pane is open. Clipboard retention, AI retention and the extensions'
-launcher presence are the three that moved for this.
+can change a setting while no pane is open. Clipboard retention and AI retention are the two that
+moved for this.
 
 ## The format
 
@@ -187,18 +213,23 @@ in `commands.builtIn`) by their ID after `command:`. App Launcher and Dictation 
 - **`customSizes`, `layouts` and `rooms`** each carry their record's `shortcut` and `alias`. A record
   keeps its `id`, because favorites, aliases, ranking and visibility key on it; one written without an
   `id` gets a stable one derived from its name.
-- A custom size's `width` and `height` are `"60%"` or `"900pt"`, a bare number read as points. A layout
-  app's `width` and `height` are fractions of its display, in full precision.
+- A custom size's `width` and `height` accept percentages such as `"33.3333%"` or points such as
+  `"900pt"`. A bare number means points. A layout app's `width` and `height` are fractions of its
+  display, in full precision.
 - A room's window numbers and when it was last entered stay out of the file, and survive an edit to
   the room: `Room.keepingRuntime(of:)` returns a number only to a window of the same app.
 
 ## Adding a setting
 
-1. Add the property to its store as usual, with its `AppSettingsKey` and its
-   `SettingsBackupCoverage` entry.
-2. Add a `SettingsFileKey` case in pane order, its raw value the `section.name` path.
-3. Bind it in `SettingsFileSchema`; an enum conforms to `SettingsFileRawValue`, or to
-   `SettingsFileToken` when its file spelling differs from its raw value.
-4. Run its side effect from a `track` sink in `AppCore`.
+First decide whether the setting belongs in the file. Keep consent flags, content and
+machine-specific state out of the mirror. For a new `AppSettingsKey`, record the separate
+[backup decision](backup.md#invariants) in `SettingsBackupCoverage`. For instance, the flight
+number can appear in the file but stays out of backups.
 
-A consent flag, content or machine state gets no key.
+For a setting the file should carry, follow these steps.
+
+1. Add a `SettingsFileKey` case in pane order with the `section.name` path as its raw value.
+2. Bind it in `SettingsFileSchema`. Use `SettingsFileRawValue` for an enum or `SettingsFileToken`
+   when its file spelling differs from its raw value.
+3. If the setting triggers an effect, observe it through `AppCore.track` so a file edit works
+   even when the pane is closed.
